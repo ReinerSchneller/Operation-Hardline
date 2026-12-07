@@ -6989,9 +6989,12 @@ function renderFuel(root){
    Cumulative = plain average of the semesters entered (every semester weighted the same, per Jorge). */
 const PEA_G=[['A',4.0],['A-',3.7],['B+',3.3],['B',3.0],['B-',2.7],['C+',2.3],['C',2.0],['C-',1.7],['D',1.0],['F',0]];
 const PEA_SEMS=[['4F','4° Fall'],['4S','4° Spring'],['3F','3° Fall'],['3S','3° Spring'],['2F','2° Fall'],['2S','2° Spring'],['1F','1° Fall'],['1S','1° Spring']];
-/* Points-to-grade scale. USAFA does not publish this table. Default bands extend the tracker's
-   existing 450/400/350/300 bands with +/- steps, and 250 as the passing floor. Editable in the tab. */
-const PEA_SCALE_DEF=[[475,4.0],[450,3.7],[425,3.3],[400,3.0],[375,2.7],[350,2.3],[325,2.0],[300,1.7],[250,1.0],[0,0]];
+/* Points-to-grade scale. USAFA does not publish this table. Dec 7 refit to real results:
+   Jorge's 4° Fall grade report = 280 PFT + 371 AFT + B- boxing -> 2.35 PEA, which only works if
+   280 = C (2.0) and 371 = B- (2.7). USAFA Fitness app: 402 = B (3.0), C+ needs 291. Other cutoffs are estimates. */
+const PEA_SCALE_DEF=[[470,4.0],[445,3.7],[420,3.3],[400,3.0],[330,2.7],[291,2.3],[260,2.0],[240,1.7],[220,1.0],[0,0]];
+const PEA_SCALE_OLD='475,4,450,3.7,425,3.3,400,3,375,2.7,350,2.3,325,2,300,1.7,250,1,0,0';
+const PEA_CHECKS=[[280,2.0,'your 4° Fall PFT (C)'],[291,2.3,'USAFA Fitness app: C+ floor'],[371,2.7,'your 4° Fall AFT (B-)'],[402,3.0,'USAFA Fitness app (B)']];
 const peaPts=l=>{const g=PEA_G.find(x=>x[0]===l);return g?g[1]:null;};
 const peaLetter=v=>{if(v==null||isNaN(v))return '';const g=PEA_G.find(x=>v>=x[1]-1e-9);return g?g[0]:'F';};
 /* color by 4.0 value: green A range, tan B range, amber C range, red below */
@@ -7014,6 +7017,12 @@ function peaState(){
     if(s4&&s4.mode==='pts'&&String(s4.pft)==='500'&&String(s4.aft)==='402'&&!p.plan['4S']){p.plan['4S']=Object.assign({ev:{}},s4);delete p.sems['4S'];}
   }
   if(!p.plan)p.plan={}; if(!p.view)p.view='actual';
+  if(p.v<4||!p.fit4){ // Dec 7 refit: new default scale + real 4° Fall components
+    p.fit4=true;
+    if(String(p.scale)===PEA_SCALE_OLD)p.scale=PEA_SCALE_DEF.map(r=>r.slice());
+    const f=p.sems['4F'];
+    if(!f||(f.mode==='pea'&&String(f.pea)==='2.35'))p.sems['4F']={mode:'pts',pea:'',pft:'280',aft:'371',pe:['B-'],ev:{}};
+  }
   return p;
 }
 function peaBook(p){return p.view==='plan'?p.plan:p.sems;}
@@ -7128,7 +7137,8 @@ function renderPea(root){
     <div class="mono pl-sm">${prior.length?`To finish ${E(lbl)} with a ${(+p.cumGoal).toFixed(2)} cumulative, this semester needs <b style="color:${cumNeed>4?'var(--alert)':peaCol(cumNeed)}">${f2(cumNeed)}</b>${cumNeed>4?' (above 4.0, not reachable this semester)':''}. Formula: goal x ${prior.length+1} semesters - ${f2(priorSum)} already ${plan?'earned or planned':'earned'}.`:'Enter an earlier semester to see what this one needs for your cumulative goal.'}</div>
     <button type="button" class="btn ghost" id="pe-clear" style="margin-top:10px">Clear this ${plan?'plan':'semester'}</button></div>
    <div class="pl-card"><details><summary><b>Points-to-grade scale (editable)</b></summary>
-    <div class="mono pl-sm">USAFA does not publish how PFT and AFT points turn into a 4.0 grade. These cutoffs are an estimate: 450/400/350/300 bands with plus and minus steps, and 250 as the passing floor. When you get the real table from your PE instructor, type it here and every semester updates.</div>
+    <div class="mono pl-sm">USAFA does not publish how PFT and AFT points turn into a 4.0 grade. These cutoffs are fit to real results: your 4° Fall grade report (280 PFT + 371 AFT + B- boxing = 2.35) and the USAFA Fitness app. Checks below show a green mark when the scale still matches them. The cutoffs between the checks are estimates. Type the real table here when you get it and every semester updates.</div>
+    <div class="mono pl-sm">${PEA_CHECKS.map(([pt,g,why])=>{const ok=Math.abs((peaPtsToGrade(p,pt)??-1)-g)<1e-9;return `<div style="color:${ok?'var(--nvg)':'var(--alert)'}">${ok?'✓':'✗'} ${pt} pts = ${peaLetter(g)} (${g.toFixed(1)}): ${why}</div>`;}).join('')}</div>
     <table class="pl-t"><tr><th>Min points</th><th>Grade</th></tr>${p.scale.map((r,i)=>`<tr><td><input data-pescale="${i}" type="number" value="${r[0]}" style="width:80px"></td><td style="color:${peaCol(r[1])}">${peaLetter(r[1])} (${r[1].toFixed(1)})</td></tr>`).join('')}</table>
     <button type="button" class="btn ghost" id="pe-scalereset">Reset to default</button></details></div>`;
 
