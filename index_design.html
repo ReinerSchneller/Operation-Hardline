@@ -6992,9 +6992,10 @@ const PEA_SEMS=[['4F','4° Fall'],['4S','4° Spring'],['3F','3° Fall'],['3S','3
 /* Points-to-grade scale. USAFA does not publish this table. Dec 7 refit to real results:
    Jorge's 4° Fall grade report = 280 PFT + 371 AFT + B- boxing -> 2.35 PEA, which only works if
    280 = C (2.0) and 371 = B- (2.7). USAFA Fitness app: 402 = B (3.0), C+ needs 291. Other cutoffs are estimates. */
-const PEA_SCALE_DEF=[[470,4.0],[445,3.7],[420,3.3],[400,3.0],[330,2.7],[291,2.3],[260,2.0],[240,1.7],[220,1.0],[0,0]];
+const PEA_SCALE_DEF=[[490,4.0],[474,3.7],[420,3.3],[400,3.0],[330,2.7],[291,2.3],[260,2.0],[240,1.7],[220,1.0],[0,0]]; // Dec 7: app shows 442 = B+, 474 = A-
+const PEA_SCALE_FIT4='470,4,445,3.7,420,3.3,400,3,330,2.7,291,2.3,260,2,240,1.7,220,1,0,0';
 const PEA_SCALE_OLD='475,4,450,3.7,425,3.3,400,3,375,2.7,350,2.3,325,2,300,1.7,250,1,0,0';
-const PEA_CHECKS=[[280,2.0,'your 4° Fall PFT (C)'],[291,2.3,'USAFA Fitness app: C+ floor'],[371,2.7,'your 4° Fall AFT (B-)'],[402,3.0,'USAFA Fitness app (B)']];
+const PEA_CHECKS=[[280,2.0,'your 4° Fall PFT (C)'],[291,2.3,'USAFA Fitness app: C+ floor'],[371,2.7,'your 4° Fall AFT (B-)'],[402,3.0,'USAFA Fitness app (B)'],[442,3.3,'USAFA Fitness app (B+)'],[474,3.7,'USAFA Fitness app (A-)']];
 const peaPts=l=>{const g=PEA_G.find(x=>x[0]===l);return g?g[1]:null;};
 const peaLetter=v=>{if(v==null||isNaN(v))return '';const g=PEA_G.find(x=>v>=x[1]-1e-9);return g?g[0]:'F';};
 /* color by 4.0 value: green A range, tan B range, amber C range, red below */
@@ -7017,6 +7018,7 @@ function peaState(){
     if(s4&&s4.mode==='pts'&&String(s4.pft)==='500'&&String(s4.aft)==='402'&&!p.plan['4S']){p.plan['4S']=Object.assign({ev:{}},s4);delete p.sems['4S'];}
   }
   if(!p.plan)p.plan={}; if(!p.view)p.view='actual';
+  if(!p.fit5){p.fit5=true;if(String(p.scale)===PEA_SCALE_FIT4)p.scale=PEA_SCALE_DEF.map(r=>r.slice());}
   if(p.v<4||!p.fit4){ // Dec 7 refit: new default scale + real 4° Fall components
     p.fit4=true;
     if(String(p.scale)===PEA_SCALE_OLD)p.scale=PEA_SCALE_DEF.map(r=>r.slice());
