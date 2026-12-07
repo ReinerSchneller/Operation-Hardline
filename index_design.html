@@ -6982,7 +6982,7 @@ function renderFuel(root){
   $q('#fu-save',root).addEventListener('click',()=>{D.nutri.base=num(val(root,'fu-base'))||4000;D.nutri.protein=num(val(root,'fu-pro'))||160;save();toast('Saved.');renderFuel(root);});
 }
 
-/* ═════════════ PEA: USAFA Physical Education Average (Dec 7, v2: by semester) ═════════════
+/* ═════════════ PEA: USAFA Physical Education Average (Dec 7, v3: semesters + plan mode + score charts) ═════════════
    Source: USAFA Course of Instruction Handbook, 2-4.12(2): "PEA is a weighted 4.0 grading scale
    (50% Physical Fitness Test + 35% Phy Ed course grades + 15% Aerobic Fitness Test)."
    Each Phy Ed course is 0.5 semester hours, so PE courses average equally.
@@ -6994,132 +6994,173 @@ const PEA_SEMS=[['4F','4° Fall'],['4S','4° Spring'],['3F','3° Fall'],['3S','3
 const PEA_SCALE_DEF=[[475,4.0],[450,3.7],[425,3.3],[400,3.0],[375,2.7],[350,2.3],[325,2.0],[300,1.7],[250,1.0],[0,0]];
 const peaPts=l=>{const g=PEA_G.find(x=>x[0]===l);return g?g[1]:null;};
 const peaLetter=v=>{if(v==null||isNaN(v))return '';const g=PEA_G.find(x=>v>=x[1]-1e-9);return g?g[0]:'F';};
+/* color by 4.0 value: green A range, tan B range, amber C range, red below */
+const peaCol=v=>v==null||isNaN(v)?'var(--steel)':v>=3.65?'var(--nvg)':v>=2.95?'var(--tan)':v>=1.95?'var(--amber)':'var(--alert)';
+const peaPtsCol=pts=>pts==null||isNaN(pts)?'var(--steel)':pts>=450?'var(--nvg)':pts>=400?'var(--tan)':pts>=300?'var(--amber)':'var(--alert)';
+const PEA_BLANK=()=>({mode:'pts',pea:'',pft:'',aft:'',pe:['A'],ev:{}});
 function peaState(){
-  if(!D.pea||typeof D.pea!=='object'||D.pea.v!==2){
+  if(!D.pea||typeof D.pea!=='object'||(D.pea.v!==2&&D.pea.v!==3)){
     const old=D.pea||{};
     D.pea={v:2,sel:'4S',target:3.0,cumGoal:3.0,scale:PEA_SCALE_DEF.map(r=>r.slice()),sems:{
       '4F':{mode:'pea',pea:old.cum||'2.35',pft:'',aft:'',pe:['A']},
       '4S':{mode:'pts',pea:'',pft:'500',aft:'402',pe:['A']}}};
   }
   const p=D.pea; if(!p.scale)p.scale=PEA_SCALE_DEF.map(r=>r.slice());
+  if(p.v!==3){ // v3: plan mode. Seed next semester's plan from Jorge's last official event scores + his 12 pull-up goal.
+    p.v=3; p.view=p.view||'actual';
+    p.plan=p.plan||{};
+    // 4° Spring has not happened yet: the 500 PFT / 402 AFT entry is a target, so it moves to the plan.
+    const s4=p.sems&&p.sems['4S'];
+    if(s4&&s4.mode==='pts'&&String(s4.pft)==='500'&&String(s4.aft)==='402'&&!p.plan['4S']){p.plan['4S']=Object.assign({ev:{}},s4);delete p.sems['4S'];}
+  }
+  if(!p.plan)p.plan={}; if(!p.view)p.view='actual';
   return p;
 }
-function peaSem(p,k){if(!p.sems[k])p.sems[k]={mode:'pts',pea:'',pft:'',aft:'',pe:['A']};return p.sems[k];}
+function peaBook(p){return p.view==='plan'?p.plan:p.sems;}
+function peaSem(p,k){const b=peaBook(p);if(!b[k])b[k]=PEA_BLANK();if(!b[k].ev)b[k].ev={};return b[k];}
 function peaPtsToGrade(p,pts){
   const v=parseFloat(pts);if(isNaN(v))return null;
   const sc=p.scale.slice().sort((a,b)=>b[0]-a[0]);
   for(const [cut,g] of sc){if(v>=cut)return g;}
   return 0;
 }
-function peaGradeToPts(p,g){ // fewest points that earn at least grade g
-  const sc=p.scale.slice().sort((a,b)=>a[0]-b[0]);
-  for(const [cut,gg] of sc){if(gg>=g-1e-9)return cut;}
-  return null;
+function peaGradeToPts(p,g){const sc=p.scale.slice().sort((a,b)=>a[0]-b[0]);for(const [cut,gg] of sc){if(gg>=g-1e-9)return cut;}return null;}
+const PEA_EV=[['pull','Pull-ups','reps',PFT_TABLE_PULL,true],['jump','Long jump','inches (8\'2" = 98)',PFT_TABLE_JUMP,true],['situp','Sit-ups','reps',PFT_TABLE_SITUP,true],['pushup','Push-ups','reps',PFT_TABLE_PUSHUP,true],['run600','600yd','m:ss',PFT_TABLE_RUN600,false]];
+const peaRawVal=(id,v)=>{if(v==null||String(v).trim()==='')return null;const r=id==='run600'||id==='aft'?parseTimeToSec(String(v)):parseFloat(v);return r==null||isNaN(r)?null:r;};
+function peaEvPts(ev){ // raw event scores -> {each, pft (all 5 needed), part, aft}
+  const each={};let tot=0,n=0;
+  PEA_EV.forEach(([id,,,tab,hi])=>{const r=peaRawVal(id,(ev||{})[id]);if(r==null)return;each[id]=lookupRealPts(tab,r,hi);tot+=each[id];n++;});
+  const ar=peaRawVal('aft',(ev||{}).aft);const aft=ar==null?null:aftEstPts(ar);
+  return {each,part:tot,n,pft:n===5?tot:null,aft};
 }
-function peaFit(p,s,v){ // fitness value -> 4.0 grade, by mode
-  if(v===''||v==null)return null;
-  if(s.mode==='gpa'){const x=parseFloat(v);return isNaN(x)?null:Math.max(0,Math.min(4,x));}
-  return peaPtsToGrade(p,v);
+function peaFitGrades(p,s){
+  if(s.mode==='raw'){const e=peaEvPts(s.ev);return {pft:e.pft==null?null:peaPtsToGrade(p,e.pft),aft:e.aft==null?null:peaPtsToGrade(p,e.aft),pftPts:e.pft,aftPts:e.aft,ev:e};}
+  const f=v=>{if(v===''||v==null)return null;if(s.mode==='gpa'){const x=parseFloat(v);return isNaN(x)?null:Math.max(0,Math.min(4,x));}return peaPtsToGrade(p,v);};
+  return {pft:f(s.pft),aft:f(s.aft),pftPts:s.mode==='pts'?parseFloat(s.pft):null,aftPts:s.mode==='pts'?parseFloat(s.aft):null};
 }
-function peaSemCalc(p,k){
-  const s=p.sems[k];if(!s)return {spea:null};
+function peaCalcEntry(p,s){
+  if(!s)return {spea:null};
   if(s.mode==='pea'){const x=parseFloat(s.pea);return {spea:isNaN(x)?null:x,direct:true};}
-  const pft=peaFit(p,s,s.pft),aft=peaFit(p,s,s.aft);
+  const g=peaFitGrades(p,s);
   const pe=(s.pe||[]).map(peaPts).filter(v=>v!=null);
   const peAvg=pe.length?pe.reduce((a,b)=>a+b,0)/pe.length:null;
-  const spea=(pft!=null&&aft!=null&&peAvg!=null)?0.5*pft+0.35*peAvg+0.15*aft:null;
-  return {pft,aft,peAvg,spea};
+  const spea=(g.pft!=null&&g.aft!=null&&peAvg!=null)?0.5*g.pft+0.35*peAvg+0.15*g.aft:null;
+  return Object.assign({peAvg,spea},g);
 }
 function peaRecords(p){
-  let sum=0,n=0;
-  return PEA_SEMS.map(([k,l])=>{const c=peaSemCalc(p,k);if(c.spea!=null){sum+=c.spea;n++;}return {k,l,spea:c.spea,cum:c.spea!=null?sum/n:null,n};});
+  let sa=0,na=0,sp=0,np=0;
+  return PEA_SEMS.map(([k,l])=>{
+    const a=peaCalcEntry(p,p.sems[k]).spea, pl=peaCalcEntry(p,p.plan[k]).spea;
+    if(a!=null){sa+=a;na++;}
+    const proj=a!=null?a:pl; if(proj!=null){sp+=proj;np++;}
+    return {k,l,spea:a,cum:a!=null?sa/na:null,plan:pl,proj,pcum:proj!=null?sp/np:null,fromPlan:a==null&&pl!=null};
+  });
 }
-const PEA_EV=[['pull','Pull-ups','reps',PFT_TABLE_PULL,true],['jump','Long jump','inches (8\'2" = 98)',PFT_TABLE_JUMP,true],['situp','Sit-ups','reps',PFT_TABLE_SITUP,true],['pushup','Push-ups','reps',PFT_TABLE_PUSHUP,true],['run600','600yd','m:ss',PFT_TABLE_RUN600,false]];
+const peaFmtRaw=(id,k)=>id==='jump'?Math.floor(k/12)+"'"+String(k%12).padStart(2,'0')+'"':(id==='run600'||id==='aft')?Math.floor(k/60)+':'+String(k%60).padStart(2,'0'):String(k);
+function peaChart(id,rawStr){
+  // official table for PFT events; AFT is generated from the estimate curve every 15 s
+  let rows,hi=true;
+  if(id==='aft'){rows=[];for(let s2=465;s2<=720;s2+=15)rows.push([s2,aftEstPts(s2)]);hi=false;}
+  else{const ev=PEA_EV.find(x=>x[0]===id);rows=ev[3];hi=ev[4];}
+  const r=peaRawVal(id,rawStr);
+  let hit=null;if(r!=null){for(const [k] of rows){if(hi?r>=k:r<=k){if(hit==null||(hi?k>hit:k<hit))hit=k;}}}
+  return `<div style="display:flex;flex-wrap:wrap;gap:4px;margin:6px 0">${rows.map(([k,v])=>`<span style="font-family:'IBM Plex Mono',monospace;font-size:11px;padding:3px 6px;border:1px solid ${k===hit?'var(--tan)':'var(--line)'};background:${k===hit?'var(--tan)':'transparent'};color:${k===hit?'var(--pitch)':peaPtsCol(v*5)}">${peaFmtRaw(id,k)} = ${v}</span>`).join('')}</div>`;
+}
 function renderPea(root){
   const p=peaState();
   if(!PEA_SEMS.some(x=>x[0]===p.sel))p.sel='4S';
+  const plan=p.view==='plan';
   const k=p.sel,s=peaSem(p,k),lbl=PEA_SEMS.find(x=>x[0]===k)[1];
   const f2=x=>x==null||isNaN(x)?'–':x.toFixed(2), f3=x=>x==null||isNaN(x)?'–':x.toFixed(3);
+  const cv=(x,dg)=>`<span style="color:${peaCol(x)}">${dg===2?f2(x):f3(x)}</span>`;
   const recs=peaRecords(p), done=recs.filter(r=>r.spea!=null).length;
-  const lastCum=[...recs].reverse().find(r=>r.cum!=null);
-  const me=recs.find(r=>r.k===k), idx=PEA_SEMS.findIndex(x=>x[0]===k);
-  const prior=recs.slice(0,idx).filter(r=>r.spea!=null);
-  const priorSum=prior.reduce((a,r)=>a+r.spea,0);
+  const lastCum=[...recs].reverse().find(r=>r.cum!=null), lastP=[...recs].reverse().find(r=>r.pcum!=null);
+  const idx=PEA_SEMS.findIndex(x=>x[0]===k);
+  const prior=recs.slice(0,idx).map(r=>plan?r.proj:r.spea).filter(v=>v!=null);
+  const priorSum=prior.reduce((a,v)=>a+v,0);
   const cumNeed=(+p.cumGoal)*(prior.length+1)-priorSum;
-  const selOpts=(v,blank)=>`${blank?'<option value="">none</option>':''}${PEA_G.map(([l,g])=>`<option value="${l}" ${l===v?'selected':''}>${l} (${g.toFixed(1)})</option>`).join('')}`;
+  const selOpts=v=>PEA_G.map(([l,g])=>`<option value="${l}" ${l===v?'selected':''}>${l} (${g.toFixed(1)})</option>`).join('');
   const modeBtn=(m,t)=>`<button type="button" data-pemode="${m}" class="${s.mode===m?'on':''}">${t}</button>`;
   const fitLbl=s.mode==='gpa'?' (0-4.0)':' (points / 500)';
+  const ev=s.ev||{};
+  const barCol=peaCol(lastCum?lastCum.cum:null);
   root.innerHTML=`<div class="callout"><b>USAFA PEA:</b> 50% PFT + 35% PE classes + 15% AFT, on a 4.0 scale (Course of Instruction Handbook, 2-4.12(2)). Cumulative = average of your semesters, each weighted the same.</div>
+   <div class="pl-pills"><button type="button" data-peview="actual" class="${plan?'':'on'}">ACTUAL GRADES</button><button type="button" data-peview="plan" class="${plan?'on':''}">PLAN MODE</button></div>
+   ${plan?`<div class="callout" style="border-left-color:var(--amber)"><b>Plan mode:</b> enter the scores you plan to hit. Your real grades stay as they are. Semesters with real grades use them, and every other semester uses your plan. Pick Raw scores to plan event by event with the USAFA score charts.</div>`:''}
    <div class="pl-grid3">
-    <div class="pl-stat"><b id="pe-semv">${f3(me.spea)}</b><span>${E(lbl)} PEA</span></div>
-    <div class="pl-stat"><b id="pe-cumv">${lastCum?f3(lastCum.cum):'–'}</b><span id="pe-cuml">cumulative PEA${lastCum?' through '+E(lastCum.l):''}</span></div>
+    <div class="pl-stat"><b id="pe-semv" style="color:${peaCol(peaCalcEntry(p,s).spea)}">${f3(peaCalcEntry(p,s).spea)}</b><span>${E(lbl)} ${plan?'planned ':''}PEA</span></div>
+    ${plan?`<div class="pl-stat"><b id="pe-cumv" style="color:${peaCol(lastP?lastP.pcum:null)}">${lastP?f3(lastP.pcum):'–'}</b><span id="pe-cuml">projected cumulative${lastP?' through '+E(lastP.l):''}</span></div>`
+          :`<div class="pl-stat"><b id="pe-cumv" style="color:${peaCol(lastCum?lastCum.cum:null)}">${lastCum?f3(lastCum.cum):'–'}</b><span id="pe-cuml">cumulative PEA${lastCum?' through '+E(lastCum.l):''}</span></div>`}
    </div>
    <div class="pl-card"><h4>Semester records <span class="mono pl-sm" style="float:right">${done}/8 complete</span></h4>
-    <div style="height:4px;background:var(--line);margin:6px 0 10px"><div style="height:4px;width:${done/8*100}%;background:var(--tan)"></div></div>
-    <div style="overflow-x:auto"><table class="pl-t"><tr><th>Semester</th><th>PEA</th><th>Cumulative</th><th></th></tr>
-    ${recs.map(r=>`<tr${r.k===k?' style="color:var(--tan)"':''}><td><b>${E(r.l)}</b></td><td id="pe-rp-${r.k}">${f3(r.spea)}</td><td id="pe-rc-${r.k}">${f3(r.cum)}</td><td><button type="button" class="btn ghost" data-pesel="${r.k}" style="padding:4px 10px">Edit</button></td></tr>`).join('')}</table></div></div>
-   <div class="pl-card"><h4>Enter semester grades</h4>
+    <div style="height:6px;background:var(--line);margin:6px 0 10px"><div style="height:6px;width:${done/8*100}%;background:${barCol}"></div></div>
+    <div style="overflow-x:auto"><table class="pl-t"><tr><th>Semester</th><th>PEA</th>${plan?'<th>Plan</th><th>Projected cum</th>':'<th>Cumulative</th>'}<th></th></tr>
+    ${recs.map(r=>`<tr${r.k===k?' style="background:rgba(255,255,255,.04)"':''}><td><b style="color:${r.k===k?'var(--tan)':'inherit'}">${E(r.l)}</b></td><td id="pe-rp-${r.k}">${cv(r.spea)}</td>${plan?`<td id="pe-rq-${r.k}">${cv(r.plan)}</td><td id="pe-rc-${r.k}">${cv(r.pcum)}${r.fromPlan?' <span class="pl-sm" style="color:var(--amber)">plan</span>':''}</td>`:`<td id="pe-rc-${r.k}">${cv(r.cum)}</td>`}<td><button type="button" class="btn ghost" data-pesel="${r.k}" style="padding:4px 10px">Edit</button></td></tr>`).join('')}</table></div>
+    <div class="mono pl-sm"><span style="color:var(--nvg)">■ A range</span> · <span style="color:var(--tan)">■ B range</span> · <span style="color:var(--amber)">■ C range</span> · <span style="color:var(--alert)">■ below 2.0</span></div></div>
+   <div class="pl-card" style="${plan?'border-left-color:var(--amber)':''}"><h4>${plan?'Plan a semester':'Enter semester grades'}</h4>
     <div class="pl-formrow" style="flex-wrap:nowrap;align-items:center"><button type="button" class="btn ghost" data-pestep="-1">&lt;</button>
      <label class="pl-f"><select id="pe-sel">${PEA_SEMS.map(([kk,l])=>`<option value="${kk}" ${kk===k?'selected':''}>${l}</option>`).join('')}</select></label>
      <button type="button" class="btn ghost" data-pestep="1">&gt;</button></div>
     <div class="mono pl-sm">Fitness scoring method</div>
-    <div class="pl-pills">${modeBtn('pts','Points / 500')}${modeBtn('gpa','Official / 4.0')}${modeBtn('pea','Final PEA only')}</div>
+    <div class="pl-pills">${modeBtn('raw','Raw scores')}${modeBtn('pts','Points / 500')}${modeBtn('gpa','Official / 4.0')}${plan?'':modeBtn('pea','Final PEA only')}</div>
     ${s.mode==='pea'?`
      <div class="pl-formrow"><label class="pl-f"><span>Semester PEA from your grade report</span><input id="pe-direct" type="number" step="0.01" value="${E(s.pea)}"></label></div>`:`
+     ${s.mode==='raw'?`
+      <div class="mono pl-sm">PFT events use the official USAFA men's score chart. Tap a chart to see every score.</div>
+      ${PEA_EV.map(([id,l,h])=>`<div class="pl-formrow" style="flex-wrap:nowrap;align-items:flex-end"><label class="pl-f"><span>${l}</span><input id="pe-ev-${id}" data-ev="${id}" placeholder="${h}" value="${E(ev[id]||'')}"></label><b id="pe-evp-${id}" style="min-width:70px;text-align:right;padding-bottom:8px"></b></div>
+        <details class="mono pl-sm"><summary style="color:var(--steel)">USAFA ${l} score chart</summary><div id="pe-ch-${id}">${peaChart(id,ev[id])}</div></details>`).join('')}
+      <div class="pl-formrow" style="flex-wrap:nowrap;align-items:flex-end;margin-top:8px"><label class="pl-f"><span>AFT 1.5 mi time (m:ss)</span><input id="pe-ev-aft" data-ev="aft" placeholder="9:23" value="${E(ev.aft||'')}"></label><b id="pe-evp-aft" style="min-width:70px;text-align:right;padding-bottom:8px"></b></div>
+      <details class="mono pl-sm"><summary style="color:var(--steel)">AFT score chart (estimate)</summary><div id="pe-ch-aft">${peaChart('aft',ev.aft)}</div><div>USAFA does not publish the AFT table. This chart is built from your own scored runs (9:58 = 347, 9:46 = 371) and the 7:45 max.</div></details>
+      <div class="pl-grid3" style="margin-top:10px"><div class="pl-stat"><b id="pe-pftp">–</b><span>PFT points</span></div><div class="pl-stat"><b id="pe-aftp">–</b><span>AFT points (estimate)</span></div></div>
+      <div class="mono pl-sm"><span id="pe-pftg"></span> <span id="pe-aftg"></span></div>`:`
      <div class="pl-formrow">
       <label class="pl-f"><span>PFT (50%)${fitLbl}</span><input id="pe-pft" type="number" step="${s.mode==='gpa'?'0.1':'1'}" value="${E(s.pft)}"><span class="mono pl-sm" id="pe-pftg"></span></label>
       <label class="pl-f"><span>AFT (15%)${fitLbl}</span><input id="pe-aft" type="number" step="${s.mode==='gpa'?'0.1':'1'}" value="${E(s.aft)}"><span class="mono pl-sm" id="pe-aftg"></span></label>
-     </div>
-     ${s.mode==='pts'?`<details class="mono pl-sm" style="margin:4px 0 10px"><summary>PFT and AFT points from raw scores (official USAFA tables)</summary>
-      <div class="pl-formrow">${PEA_EV.map(([id,l,h])=>`<label class="pl-f"><span>${l}</span><input id="pe-ev-${id}" placeholder="${h}"><span id="pe-evp-${id}"></span></label>`).join('')}</div>
-      <div class="pl-formrow"><label class="pl-f"><span>AFT 1.5 mi time (m:ss)</span><input id="pe-ev-aft" placeholder="9:23"><span id="pe-evp-aft"></span></label></div>
-      <div id="pe-evsum"></div><button type="button" class="btn ghost" id="pe-evuse">Use these points</button>
-      <div class="pl-sm">PFT event tables are the official USAFA men's scoresheet (verified against your own scored results). AFT points are an estimate from your own scored runs (9:58=347, 9:46=371) because the AFT table is not published.</div></details>`:''}
-     <h4 style="margin-top:6px">PE classes (35%) <span class="mono pl-sm" style="float:right" id="pe-peavg"></span></h4>
-     ${(s.pe||[]).map((g,i)=>`<div class="pl-formrow" style="flex-wrap:nowrap;align-items:flex-end"><label class="pl-f"><span>PE class ${i+1}</span><select data-pec="${i}">${selOpts(g)}</select></label><button type="button" class="btn ghost" data-pedel="${i}">Delete</button></div>`).join('')}
+     </div>`}
+     <h4 style="margin-top:10px">PE classes (35%) <span class="mono pl-sm" style="float:right" id="pe-peavg"></span></h4>
+     ${(s.pe||[]).map((g,i)=>`<div class="pl-formrow" style="flex-wrap:nowrap;align-items:flex-end"><label class="pl-f"><span>PE class ${i+1}</span><select data-pec="${i}" style="color:${peaCol(peaPts(g))}">${selOpts(g)}</select></label><button type="button" class="btn ghost" data-pedel="${i}">Delete</button></div>`).join('')}
      <button type="button" class="btn ghost" id="pe-add">+ Add PE class</button>
      <h4 style="margin-top:16px">Semester goal calculator</h4>
-     <div class="pl-formrow"><label class="pl-f"><span>Target semester PEA: <b id="pe-tv">${(+p.target).toFixed(2)}</b></span><input id="pe-target" type="range" min="2" max="4" step="0.05" value="${p.target}"></label></div>
+     <div class="pl-formrow"><label class="pl-f"><span>Target semester PEA: <b id="pe-tv">${(+p.target).toFixed(2)}</b></span><input id="pe-target" type="range" min="2" max="4" step="0.05" value="${p.target}" style="accent-color:var(--tan)"></label></div>
      <div class="pl-grid3"><div class="pl-stat"><b id="pe-reqg">–</b><span>required PFT grade</span></div><div class="pl-stat"><b id="pe-reqp">–</b><span>estimated PFT points needed</span></div></div>
      <div class="mono pl-sm" id="pe-reqnote"></div>`}
     <div class="pl-formrow"><label class="pl-f"><span>Cumulative goal</span><input id="pe-cumgoal" type="number" step="0.05" value="${E(p.cumGoal)}"></label></div>
-    <div class="mono pl-sm">${prior.length?`To finish ${E(lbl)} with a ${(+p.cumGoal).toFixed(2)} cumulative, this semester needs <b>${f2(cumNeed)}</b>${cumNeed>4?' (above 4.0, not reachable this semester)':''}. Formula: goal x ${prior.length+1} semesters - ${f2(priorSum)} already earned.`:'Enter an earlier semester to see what this one needs for your cumulative goal.'}</div>
-    <button type="button" class="btn ghost" id="pe-clear" style="margin-top:10px">Clear this semester</button></div>
+    <div class="mono pl-sm">${prior.length?`To finish ${E(lbl)} with a ${(+p.cumGoal).toFixed(2)} cumulative, this semester needs <b style="color:${cumNeed>4?'var(--alert)':peaCol(cumNeed)}">${f2(cumNeed)}</b>${cumNeed>4?' (above 4.0, not reachable this semester)':''}. Formula: goal x ${prior.length+1} semesters - ${f2(priorSum)} already ${plan?'earned or planned':'earned'}.`:'Enter an earlier semester to see what this one needs for your cumulative goal.'}</div>
+    <button type="button" class="btn ghost" id="pe-clear" style="margin-top:10px">Clear this ${plan?'plan':'semester'}</button></div>
    <div class="pl-card"><details><summary><b>Points-to-grade scale (editable)</b></summary>
     <div class="mono pl-sm">USAFA does not publish how PFT and AFT points turn into a 4.0 grade. These cutoffs are an estimate: 450/400/350/300 bands with plus and minus steps, and 250 as the passing floor. When you get the real table from your PE instructor, type it here and every semester updates.</div>
-    <table class="pl-t"><tr><th>Min points</th><th>Grade</th></tr>${p.scale.map((r,i)=>`<tr><td><input data-pescale="${i}" type="number" value="${r[0]}" style="width:80px"></td><td>${peaLetter(r[1])} (${r[1].toFixed(1)})</td></tr>`).join('')}</table>
+    <table class="pl-t"><tr><th>Min points</th><th>Grade</th></tr>${p.scale.map((r,i)=>`<tr><td><input data-pescale="${i}" type="number" value="${r[0]}" style="width:80px"></td><td style="color:${peaCol(r[1])}">${peaLetter(r[1])} (${r[1].toFixed(1)})</td></tr>`).join('')}</table>
     <button type="button" class="btn ghost" id="pe-scalereset">Reset to default</button></details></div>`;
 
   const persist=()=>{save();};
+  const setC=(sel,txt,col)=>{const el=$q(sel,root);if(!el)return;el.textContent=txt;if(col)el.style.color=col;};
   function outputs(){
-    const c=peaSemCalc(p,k);
-    $q('#pe-semv',root).textContent=f3(c.spea);
-    const rr=peaRecords(p),lc=[...rr].reverse().find(r=>r.cum!=null);
-    rr.forEach(r=>{const a=$q('#pe-rp-'+r.k,root),b2=$q('#pe-rc-'+r.k,root);if(a)a.textContent=f3(r.spea);if(b2)b2.textContent=f3(r.cum);});
-    $q('#pe-cumv',root).textContent=lc?f3(lc.cum):'–';$q('#pe-cuml',root).textContent='cumulative PEA'+(lc?' through '+lc.l:'');
+    const c=peaCalcEntry(p,s);
+    setC('#pe-semv',f3(c.spea),peaCol(c.spea));
+    const rr=peaRecords(p);
+    rr.forEach(r=>{const a=$q('#pe-rp-'+r.k,root),q=$q('#pe-rq-'+r.k,root),b2=$q('#pe-rc-'+r.k,root);
+      if(a)a.innerHTML=cv(r.spea);if(q)q.innerHTML=cv(r.plan);if(b2)b2.innerHTML=plan?cv(r.pcum)+(r.fromPlan?' <span class="pl-sm" style="color:var(--amber)">plan</span>':''):cv(r.cum);});
+    if(plan){const lp=[...rr].reverse().find(r=>r.pcum!=null);setC('#pe-cumv',lp?f3(lp.pcum):'–',peaCol(lp?lp.pcum:null));setC('#pe-cuml','projected cumulative'+(lp?' through '+lp.l:''));}
+    else{const lc=[...rr].reverse().find(r=>r.cum!=null);setC('#pe-cumv',lc?f3(lc.cum):'–',peaCol(lc?lc.cum:null));setC('#pe-cuml','cumulative PEA'+(lc?' through '+lc.l:''));}
     if(s.mode==='pea')return;
-    const gtxt=v=>v==null?'':v.toFixed(2)+' / 4.0 ('+peaLetter(v)+')';
-    $q('#pe-pftg',root).textContent=gtxt(c.pft);$q('#pe-aftg',root).textContent=gtxt(c.aft);
-    $q('#pe-peavg',root).textContent=c.peAvg!=null?c.peAvg.toFixed(2)+' average':'';
-    const t=+p.target;$q('#pe-tv',root).textContent=t.toFixed(2);
-    const rg=$q('#pe-reqg',root),rp=$q('#pe-reqp',root),rn=$q('#pe-reqnote',root);
-    if(c.aft==null||c.peAvg==null){rg.textContent='–';rp.textContent='–';rn.textContent='Enter your AFT and PE class grades to calculate the required PFT.';return;}
+    const gtxt=(lab,v)=>v==null?'':lab+v.toFixed(2)+' / 4.0 ('+peaLetter(v)+')';
+    if(s.mode==='raw'){
+      const e=c.ev;
+      PEA_EV.forEach(([id])=>{const v=e.each[id];setC('#pe-evp-'+id,v==null?'':v+' pts',peaPtsCol(v==null?null:v*5));const ch=$q('#pe-ch-'+id,root);if(ch)ch.innerHTML=peaChart(id,s.ev[id]);});
+      setC('#pe-evp-aft',e.aft==null?'':e.aft+' pts',peaPtsCol(e.aft));const cha=$q('#pe-ch-aft',root);if(cha)cha.innerHTML=peaChart('aft',s.ev.aft);
+      setC('#pe-pftp',e.pft!=null?e.pft+' / 500':e.n?e.part+' so far ('+e.n+'/5)':'–',peaPtsCol(e.pft));
+      setC('#pe-aftp',e.aft!=null?e.aft+' / 500':'–',peaPtsCol(e.aft));
+      setC('#pe-pftg',gtxt('PFT ',c.pft),peaCol(c.pft));setC('#pe-aftg',gtxt('· AFT ',c.aft),peaCol(c.aft));
+    } else {setC('#pe-pftg',gtxt('',c.pft),peaCol(c.pft));setC('#pe-aftg',gtxt('',c.aft),peaCol(c.aft));}
+    setC('#pe-peavg',c.peAvg!=null?c.peAvg.toFixed(2)+' average':'',peaCol(c.peAvg));
+    const t=+p.target;setC('#pe-tv',t.toFixed(2),peaCol(t));
+    const rn=$q('#pe-reqnote',root);
+    if(c.aft==null||c.peAvg==null){setC('#pe-reqg','–','var(--steel)');setC('#pe-reqp','–','var(--steel)');rn.textContent='Enter your AFT and PE class grades to calculate the required PFT.';return;}
     const need=(t-0.15*c.aft-0.35*c.peAvg)/0.5;
-    if(need>4.0001){rg.textContent='> 4.0';rp.textContent='not possible';rn.textContent='Even a perfect PFT does not reach this target with the AFT and PE grades entered.';return;}
-    const nd=Math.max(0,need);rg.textContent=nd.toFixed(2);
-    if(s.mode==='pts'){const pts=peaGradeToPts(p,nd);rp.textContent=pts==null?'–':pts+' / 500';rn.textContent='Points come from the editable scale at the bottom (an estimate).';}
-    else{rp.textContent=peaLetter(nd)+' or better';rn.textContent='';}
-  }
-  function evCalc(){
-    let tot=0,any=false;
-    PEA_EV.forEach(([id,,,tab,hi])=>{const v=($q('#pe-ev-'+id,root)||{}).value||'';const el=$q('#pe-evp-'+id,root);
-      if(!v.trim()){el.textContent='';return;}
-      const raw=id==='run600'?parseTimeToSec(v):parseFloat(v);const pts=isNaN(raw)||raw==null?0:lookupRealPts(tab,raw,hi);
-      el.textContent=pts+' pts';tot+=pts;any=true;});
-    const at=($q('#pe-ev-aft',root)||{}).value||'';const ap=at.trim()?aftEstPts(parseTimeToSec(at)):null;
-    $q('#pe-evp-aft',root).textContent=ap!=null?ap+' pts (estimate)':'';
-    $q('#pe-evsum',root).textContent=(any?'PFT total: '+tot+' / 500. ':'')+(ap!=null?'AFT: '+ap+' / 500.':'');
-    return {pft:any?tot:null,aft:ap};
+    if(need>4.0001){setC('#pe-reqg','> 4.0','var(--alert)');setC('#pe-reqp','not possible','var(--alert)');rn.textContent='Even a perfect PFT does not reach this target with the AFT and PE grades entered.';return;}
+    const nd=Math.max(0,need);setC('#pe-reqg',nd.toFixed(2),peaCol(nd));
+    if(s.mode!=='gpa'){const pts=peaGradeToPts(p,nd);setC('#pe-reqp',pts==null?'–':pts+' / 500',peaPtsCol(pts));rn.textContent='Points come from the editable scale at the bottom (an estimate).';}
+    else{setC('#pe-reqp',peaLetter(nd)+' or better',peaCol(nd));rn.textContent='';}
   }
   root.oninput=e=>{
     const t=e.target;
@@ -7127,29 +7168,29 @@ function renderPea(root){
     else if(t.id==='pe-aft'){s.aft=t.value;}
     else if(t.id==='pe-direct'){s.pea=t.value;}
     else if(t.id==='pe-target'){p.target=+t.value;}
-    else if(t.id&&t.id.startsWith('pe-ev-')){evCalc();return;}
+    else if(t.dataset.ev){s.ev[t.dataset.ev]=t.value;}
     else return;
     outputs();
   };
   root.onchange=e=>{
     const t=e.target;
     if(t.id==='pe-sel'){p.sel=t.value;persist();renderPea(root);return;}
-    if(t.dataset.pec!=null){s.pe[+t.dataset.pec]=t.value;persist();outputs();return;}
+    if(t.dataset.pec!=null){s.pe[+t.dataset.pec]=t.value;t.style.color=peaCol(peaPts(t.value));persist();outputs();return;}
     if(t.dataset.pescale!=null){const v=parseFloat(t.value);if(!isNaN(v))p.scale[+t.dataset.pescale][0]=v;persist();renderPea(root);return;}
     if(t.id==='pe-cumgoal'){p.cumGoal=parseFloat(t.value)||3.0;persist();renderPea(root);return;}
-    if(['pe-pft','pe-aft','pe-direct','pe-target'].includes(t.id)){persist();outputs();}
+    if(['pe-pft','pe-aft','pe-direct','pe-target'].includes(t.id)||t.dataset.ev){persist();outputs();}
   };
   root.onclick=e=>{
     const b=e.target.closest('button');if(!b)return;
+    if(b.dataset.peview){p.view=b.dataset.peview;persist();renderPea(root);return;}
     if(b.dataset.pesel){p.sel=b.dataset.pesel;persist();renderPea(root);root.scrollIntoView({behavior:'smooth'});return;}
     if(b.dataset.pestep){const i=Math.max(0,Math.min(7,idx+(+b.dataset.pestep)));p.sel=PEA_SEMS[i][0];persist();renderPea(root);return;}
     if(b.dataset.pemode){
-      if(s.mode!==b.dataset.pemode&&b.dataset.pemode!=='pea'&&s.mode!=='pea'){s.pft='';s.aft='';}
+      if(s.mode!==b.dataset.pemode&&['pts','gpa'].includes(b.dataset.pemode)&&['pts','gpa'].includes(s.mode)){s.pft='';s.aft='';}
       s.mode=b.dataset.pemode;persist();renderPea(root);return;}
     if(b.dataset.pedel!=null){s.pe.splice(+b.dataset.pedel,1);persist();renderPea(root);return;}
     if(b.id==='pe-add'){s.pe.push('A');persist();renderPea(root);return;}
-    if(b.id==='pe-evuse'){const r=evCalc();if(r.pft!=null)s.pft=String(r.pft);if(r.aft!=null)s.aft=String(r.aft);persist();renderPea(root);toast('Points filled in.');return;}
-    if(b.id==='pe-clear'){p.sems[k]={mode:'pts',pea:'',pft:'',aft:'',pe:['A']};persist();renderPea(root);toast(lbl+' cleared.');return;}
+    if(b.id==='pe-clear'){peaBook(p)[k]=PEA_BLANK();persist();renderPea(root);toast(lbl+(plan?' plan':'')+' cleared.');return;}
     if(b.id==='pe-scalereset'){p.scale=PEA_SCALE_DEF.map(r=>r.slice());persist();renderPea(root);}
   };
   outputs();
