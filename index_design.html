@@ -6982,69 +6982,179 @@ function renderFuel(root){
   $q('#fu-save',root).addEventListener('click',()=>{D.nutri.base=num(val(root,'fu-base'))||4000;D.nutri.protein=num(val(root,'fu-pro'))||160;save();toast('Saved.');renderFuel(root);});
 }
 
-/* ═════════════ PEA: USAFA Physical Education Average (Dec 7) ═════════════
+/* ═════════════ PEA: USAFA Physical Education Average (Dec 7, v2: by semester) ═════════════
    Source: USAFA Course of Instruction Handbook, 2-4.12(2): "PEA is a weighted 4.0 grading scale
    (50% Physical Fitness Test + 35% Phy Ed course grades + 15% Aerobic Fitness Test)."
-   Each Phy Ed course is 0.5 semester hours, so PE courses average equally. */
+   Each Phy Ed course is 0.5 semester hours, so PE courses average equally.
+   Cumulative = plain average of the semesters entered (every semester weighted the same, per Jorge). */
 const PEA_G=[['A',4.0],['A-',3.7],['B+',3.3],['B',3.0],['B-',2.7],['C+',2.3],['C',2.0],['C-',1.7],['D',1.0],['F',0]];
+const PEA_SEMS=[['4F','4° Fall'],['4S','4° Spring'],['3F','3° Fall'],['3S','3° Spring'],['2F','2° Fall'],['2S','2° Spring'],['1F','1° Fall'],['1S','1° Spring']];
+/* Points-to-grade scale. USAFA does not publish this table. Default bands extend the tracker's
+   existing 450/400/350/300 bands with +/- steps, and 250 as the passing floor. Editable in the tab. */
+const PEA_SCALE_DEF=[[475,4.0],[450,3.7],[425,3.3],[400,3.0],[375,2.7],[350,2.3],[325,2.0],[300,1.7],[250,1.0],[0,0]];
 const peaPts=l=>{const g=PEA_G.find(x=>x[0]===l);return g?g[1]:null;};
-const peaLetterAtLeast=v=>{const ok=PEA_G.filter(x=>x[1]>=v-1e-9);return ok.length?ok[ok.length-1][0]:null;};
+const peaLetter=v=>{if(v==null||isNaN(v))return '';const g=PEA_G.find(x=>v>=x[1]-1e-9);return g?g[0]:'F';};
 function peaState(){
-  if(!D.pea||typeof D.pea!=='object')D.pea={};
-  const p=D.pea;
-  if(p.cum==null)p.cum='2.35'; if(p.sems==null)p.sems='1'; if(p.goal==null)p.goal='3.0';
-  if(!p.pft)p.pft='A-'; if(!p.aft)p.aft='B'; if(!Array.isArray(p.pe))p.pe=['A','A','',''];
+  if(!D.pea||typeof D.pea!=='object'||D.pea.v!==2){
+    const old=D.pea||{};
+    D.pea={v:2,sel:'4S',target:3.0,cumGoal:3.0,scale:PEA_SCALE_DEF.map(r=>r.slice()),sems:{
+      '4F':{mode:'pea',pea:old.cum||'2.35',pft:'',aft:'',pe:['A']},
+      '4S':{mode:'pts',pea:'',pft:'500',aft:'402',pe:['A']}}};
+  }
+  const p=D.pea; if(!p.scale)p.scale=PEA_SCALE_DEF.map(r=>r.slice());
   return p;
 }
-function peaCalc(p){
-  const pft=peaPts(p.pft), aft=peaPts(p.aft);
-  const pe=p.pe.map(peaPts).filter(v=>v!=null);
+function peaSem(p,k){if(!p.sems[k])p.sems[k]={mode:'pts',pea:'',pft:'',aft:'',pe:['A']};return p.sems[k];}
+function peaPtsToGrade(p,pts){
+  const v=parseFloat(pts);if(isNaN(v))return null;
+  const sc=p.scale.slice().sort((a,b)=>b[0]-a[0]);
+  for(const [cut,g] of sc){if(v>=cut)return g;}
+  return 0;
+}
+function peaGradeToPts(p,g){ // fewest points that earn at least grade g
+  const sc=p.scale.slice().sort((a,b)=>a[0]-b[0]);
+  for(const [cut,gg] of sc){if(gg>=g-1e-9)return cut;}
+  return null;
+}
+function peaFit(p,s,v){ // fitness value -> 4.0 grade, by mode
+  if(v===''||v==null)return null;
+  if(s.mode==='gpa'){const x=parseFloat(v);return isNaN(x)?null:Math.max(0,Math.min(4,x));}
+  return peaPtsToGrade(p,v);
+}
+function peaSemCalc(p,k){
+  const s=p.sems[k];if(!s)return {spea:null};
+  if(s.mode==='pea'){const x=parseFloat(s.pea);return {spea:isNaN(x)?null:x,direct:true};}
+  const pft=peaFit(p,s,s.pft),aft=peaFit(p,s,s.aft);
+  const pe=(s.pe||[]).map(peaPts).filter(v=>v!=null);
   const peAvg=pe.length?pe.reduce((a,b)=>a+b,0)/pe.length:null;
   const spea=(pft!=null&&aft!=null&&peAvg!=null)?0.5*pft+0.35*peAvg+0.15*aft:null;
-  const cum=parseFloat(p.cum), n=Math.max(0,parseInt(p.sems,10)||0), goal=parseFloat(p.goal);
-  const proj=(spea!=null&&!isNaN(cum))?(cum*n+spea)/(n+1):null;
-  const need=(!isNaN(cum)&&!isNaN(goal))?goal*(n+1)-cum*n:null;
-  return {pft,aft,peAvg,spea,cum,n,goal,proj,need};
+  return {pft,aft,peAvg,spea};
 }
+function peaRecords(p){
+  let sum=0,n=0;
+  return PEA_SEMS.map(([k,l])=>{const c=peaSemCalc(p,k);if(c.spea!=null){sum+=c.spea;n++;}return {k,l,spea:c.spea,cum:c.spea!=null?sum/n:null,n};});
+}
+const PEA_EV=[['pull','Pull-ups','reps',PFT_TABLE_PULL,true],['jump','Long jump','inches (8\'2" = 98)',PFT_TABLE_JUMP,true],['situp','Sit-ups','reps',PFT_TABLE_SITUP,true],['pushup','Push-ups','reps',PFT_TABLE_PUSHUP,true],['run600','600yd','m:ss',PFT_TABLE_RUN600,false]];
 function renderPea(root){
-  const p=peaState(), c=peaCalc(p);
-  const sel=(id,v,blank)=>`<select id="${id}">${blank?'<option value="">none</option>':''}${PEA_G.map(([l,g])=>`<option value="${l}" ${l===v?'selected':''}>${l} (${g.toFixed(1)})</option>`).join('')}</select>`;
-  const f2=x=>x==null||isNaN(x)?'–':x.toFixed(2);
-  const peAvg=c.peAvg!=null?c.peAvg:4.0;
-  // what AFT grade is needed for each PFT grade, with the PE grades as entered
-  const rows=PEA_G.slice(0,6).map(([l,g])=>{
-    const aftNeed=c.need==null?null:(c.need-0.5*g-0.35*peAvg)/0.15;
-    const txt=aftNeed==null?'–':aftNeed<=0?'any grade':aftNeed>4.0001?'not possible':peaLetterAtLeast(aftNeed)+' or better';
-    return `<tr${l===p.pft?' style="color:var(--tan)"':''}><td><b>${l}</b></td><td>${txt}</td></tr>`;}).join('');
-  const reach=c.need==null?'':c.need>4?'<div class="pl-ready sR">A '+f2(c.need)+' semester PEA is above 4.0, so this goal is not reachable in one semester. Set the goal over two semesters.</div>'
-    :c.spea!=null&&c.spea>=c.need-1e-9?'<div class="pl-ready sG">The grades entered below reach the goal.</div>'
-    :'<div class="pl-ready sY">The grades entered below fall short of the goal by '+f2(c.need-(c.spea||0))+'.</div>';
-  root.innerHTML=`<div class="callout"><b>How USAFA computes the PEA:</b> 50% PFT + 35% PE course grades + 15% AFT, on a 4.0 scale. Each PE course is 0.5 semester hours, so PE grades average equally. Source: USAFA Course of Instruction Handbook, 2-4.12(2).</div>
+  const p=peaState();
+  if(!PEA_SEMS.some(x=>x[0]===p.sel))p.sel='4S';
+  const k=p.sel,s=peaSem(p,k),lbl=PEA_SEMS.find(x=>x[0]===k)[1];
+  const f2=x=>x==null||isNaN(x)?'–':x.toFixed(2), f3=x=>x==null||isNaN(x)?'–':x.toFixed(3);
+  const recs=peaRecords(p), done=recs.filter(r=>r.spea!=null).length;
+  const lastCum=[...recs].reverse().find(r=>r.cum!=null);
+  const me=recs.find(r=>r.k===k), idx=PEA_SEMS.findIndex(x=>x[0]===k);
+  const prior=recs.slice(0,idx).filter(r=>r.spea!=null);
+  const priorSum=prior.reduce((a,r)=>a+r.spea,0);
+  const cumNeed=(+p.cumGoal)*(prior.length+1)-priorSum;
+  const selOpts=(v,blank)=>`${blank?'<option value="">none</option>':''}${PEA_G.map(([l,g])=>`<option value="${l}" ${l===v?'selected':''}>${l} (${g.toFixed(1)})</option>`).join('')}`;
+  const modeBtn=(m,t)=>`<button type="button" data-pemode="${m}" class="${s.mode===m?'on':''}">${t}</button>`;
+  const fitLbl=s.mode==='gpa'?' (0-4.0)':' (points / 500)';
+  root.innerHTML=`<div class="callout"><b>USAFA PEA:</b> 50% PFT + 35% PE classes + 15% AFT, on a 4.0 scale (Course of Instruction Handbook, 2-4.12(2)). Cumulative = average of your semesters, each weighted the same.</div>
    <div class="pl-grid3">
-    <div class="pl-stat"><b>${f2(c.cum)}</b><span>current cumulative PEA</span></div>
-    <div class="pl-stat"><b>${f2(c.need)}</b><span>semester PEA needed for a ${f2(c.goal)} cum</span></div>
-    <div class="pl-stat"><b>${f2(c.spea)}</b><span>semester PEA from the grades below${c.proj!=null?' · cum becomes '+f2(c.proj):''}</span></div>
+    <div class="pl-stat"><b id="pe-semv">${f3(me.spea)}</b><span>${E(lbl)} PEA</span></div>
+    <div class="pl-stat"><b id="pe-cumv">${lastCum?f3(lastCum.cum):'–'}</b><span id="pe-cuml">cumulative PEA${lastCum?' through '+E(lastCum.l):''}</span></div>
    </div>
-   <div class="pl-card"><h4>Goal</h4>
-    ${fRow([{id:'pe-cum',l:'Current cum PEA',type:'number',v:p.cum},{id:'pe-sems',l:'Semesters in that cum',type:'number',v:p.sems},{id:'pe-goal',l:'Goal cum PEA',type:'number',v:p.goal}])}
-    ${reach}
-    <div class="mono pl-sm">Needed = goal x (semesters + 1) - current x semesters. This assumes each semester counts the same in the cumulative PEA. The handbook does not say how semesters are weighted, so confirm with your PE instructor.</div></div>
-   <div class="pl-card"><h4>Next semester</h4>
-    <div class="pl-formrow"><label class="pl-f"><span>PFT grade (50%)</span>${sel('pe-pft',p.pft)}</label><label class="pl-f"><span>AFT grade (15%)</span>${sel('pe-aft',p.aft)}</label></div>
-    <div class="pl-formrow">${p.pe.map((g,k)=>`<label class="pl-f"><span>PE course ${k+1} (0.5 hr)</span>${sel('pe-c'+k,g,true)}</label>`).join('')}</div>
-    <button class="btn" id="pe-save" type="button">Save + recalculate</button>
-    <div class="mono pl-sm">Use the letter grades from your grade report. USAFA does not publish its PFT and AFT points-to-letter table, so the letter band on the Standards tab is only an estimate.</div></div>
-   <div class="pl-card"><h4>AFT grade needed for each PFT grade</h4>
-    <div class="mono pl-sm">Uses your PE grades above${c.peAvg==null?' (none entered, so all A)':' (average '+f2(c.peAvg)+')'} and the semester PEA needed for your goal.</div>
-    <div style="overflow-x:auto"><table class="pl-t"><tr><th>PFT grade</th><th>AFT grade needed</th></tr>${rows}</table></div>
-    <div class="mono pl-sm">The PFT is half of the PEA. Pull-ups, push-ups and the 600yd are on the USAFA PFT, so Hardline training feeds this directly. The AFT is the 1.5 mile run.</div></div>`;
-  $q('#pe-save',root).addEventListener('click',()=>{
-    p.cum=val(root,'pe-cum');p.sems=val(root,'pe-sems');p.goal=val(root,'pe-goal');
-    p.pft=val(root,'pe-pft');p.aft=val(root,'pe-aft');p.pe=p.pe.map((_,k)=>val(root,'pe-c'+k));
-    save();toast('PEA saved.');renderPea(root);
-  });
+   <div class="pl-card"><h4>Semester records <span class="mono pl-sm" style="float:right">${done}/8 complete</span></h4>
+    <div style="height:4px;background:var(--line);margin:6px 0 10px"><div style="height:4px;width:${done/8*100}%;background:var(--tan)"></div></div>
+    <div style="overflow-x:auto"><table class="pl-t"><tr><th>Semester</th><th>PEA</th><th>Cumulative</th><th></th></tr>
+    ${recs.map(r=>`<tr${r.k===k?' style="color:var(--tan)"':''}><td><b>${E(r.l)}</b></td><td id="pe-rp-${r.k}">${f3(r.spea)}</td><td id="pe-rc-${r.k}">${f3(r.cum)}</td><td><button type="button" class="btn ghost" data-pesel="${r.k}" style="padding:4px 10px">Edit</button></td></tr>`).join('')}</table></div></div>
+   <div class="pl-card"><h4>Enter semester grades</h4>
+    <div class="pl-formrow" style="flex-wrap:nowrap;align-items:center"><button type="button" class="btn ghost" data-pestep="-1">&lt;</button>
+     <label class="pl-f"><select id="pe-sel">${PEA_SEMS.map(([kk,l])=>`<option value="${kk}" ${kk===k?'selected':''}>${l}</option>`).join('')}</select></label>
+     <button type="button" class="btn ghost" data-pestep="1">&gt;</button></div>
+    <div class="mono pl-sm">Fitness scoring method</div>
+    <div class="pl-pills">${modeBtn('pts','Points / 500')}${modeBtn('gpa','Official / 4.0')}${modeBtn('pea','Final PEA only')}</div>
+    ${s.mode==='pea'?`
+     <div class="pl-formrow"><label class="pl-f"><span>Semester PEA from your grade report</span><input id="pe-direct" type="number" step="0.01" value="${E(s.pea)}"></label></div>`:`
+     <div class="pl-formrow">
+      <label class="pl-f"><span>PFT (50%)${fitLbl}</span><input id="pe-pft" type="number" step="${s.mode==='gpa'?'0.1':'1'}" value="${E(s.pft)}"><span class="mono pl-sm" id="pe-pftg"></span></label>
+      <label class="pl-f"><span>AFT (15%)${fitLbl}</span><input id="pe-aft" type="number" step="${s.mode==='gpa'?'0.1':'1'}" value="${E(s.aft)}"><span class="mono pl-sm" id="pe-aftg"></span></label>
+     </div>
+     ${s.mode==='pts'?`<details class="mono pl-sm" style="margin:4px 0 10px"><summary>PFT and AFT points from raw scores (official USAFA tables)</summary>
+      <div class="pl-formrow">${PEA_EV.map(([id,l,h])=>`<label class="pl-f"><span>${l}</span><input id="pe-ev-${id}" placeholder="${h}"><span id="pe-evp-${id}"></span></label>`).join('')}</div>
+      <div class="pl-formrow"><label class="pl-f"><span>AFT 1.5 mi time (m:ss)</span><input id="pe-ev-aft" placeholder="9:23"><span id="pe-evp-aft"></span></label></div>
+      <div id="pe-evsum"></div><button type="button" class="btn ghost" id="pe-evuse">Use these points</button>
+      <div class="pl-sm">PFT event tables are the official USAFA men's scoresheet (verified against your own scored results). AFT points are an estimate from your own scored runs (9:58=347, 9:46=371) because the AFT table is not published.</div></details>`:''}
+     <h4 style="margin-top:6px">PE classes (35%) <span class="mono pl-sm" style="float:right" id="pe-peavg"></span></h4>
+     ${(s.pe||[]).map((g,i)=>`<div class="pl-formrow" style="flex-wrap:nowrap;align-items:flex-end"><label class="pl-f"><span>PE class ${i+1}</span><select data-pec="${i}">${selOpts(g)}</select></label><button type="button" class="btn ghost" data-pedel="${i}">Delete</button></div>`).join('')}
+     <button type="button" class="btn ghost" id="pe-add">+ Add PE class</button>
+     <h4 style="margin-top:16px">Semester goal calculator</h4>
+     <div class="pl-formrow"><label class="pl-f"><span>Target semester PEA: <b id="pe-tv">${(+p.target).toFixed(2)}</b></span><input id="pe-target" type="range" min="2" max="4" step="0.05" value="${p.target}"></label></div>
+     <div class="pl-grid3"><div class="pl-stat"><b id="pe-reqg">–</b><span>required PFT grade</span></div><div class="pl-stat"><b id="pe-reqp">–</b><span>estimated PFT points needed</span></div></div>
+     <div class="mono pl-sm" id="pe-reqnote"></div>`}
+    <div class="pl-formrow"><label class="pl-f"><span>Cumulative goal</span><input id="pe-cumgoal" type="number" step="0.05" value="${E(p.cumGoal)}"></label></div>
+    <div class="mono pl-sm">${prior.length?`To finish ${E(lbl)} with a ${(+p.cumGoal).toFixed(2)} cumulative, this semester needs <b>${f2(cumNeed)}</b>${cumNeed>4?' (above 4.0, not reachable this semester)':''}. Formula: goal x ${prior.length+1} semesters - ${f2(priorSum)} already earned.`:'Enter an earlier semester to see what this one needs for your cumulative goal.'}</div>
+    <button type="button" class="btn ghost" id="pe-clear" style="margin-top:10px">Clear this semester</button></div>
+   <div class="pl-card"><details><summary><b>Points-to-grade scale (editable)</b></summary>
+    <div class="mono pl-sm">USAFA does not publish how PFT and AFT points turn into a 4.0 grade. These cutoffs are an estimate: 450/400/350/300 bands with plus and minus steps, and 250 as the passing floor. When you get the real table from your PE instructor, type it here and every semester updates.</div>
+    <table class="pl-t"><tr><th>Min points</th><th>Grade</th></tr>${p.scale.map((r,i)=>`<tr><td><input data-pescale="${i}" type="number" value="${r[0]}" style="width:80px"></td><td>${peaLetter(r[1])} (${r[1].toFixed(1)})</td></tr>`).join('')}</table>
+    <button type="button" class="btn ghost" id="pe-scalereset">Reset to default</button></details></div>`;
+
+  const persist=()=>{save();};
+  function outputs(){
+    const c=peaSemCalc(p,k);
+    $q('#pe-semv',root).textContent=f3(c.spea);
+    const rr=peaRecords(p),lc=[...rr].reverse().find(r=>r.cum!=null);
+    rr.forEach(r=>{const a=$q('#pe-rp-'+r.k,root),b2=$q('#pe-rc-'+r.k,root);if(a)a.textContent=f3(r.spea);if(b2)b2.textContent=f3(r.cum);});
+    $q('#pe-cumv',root).textContent=lc?f3(lc.cum):'–';$q('#pe-cuml',root).textContent='cumulative PEA'+(lc?' through '+lc.l:'');
+    if(s.mode==='pea')return;
+    const gtxt=v=>v==null?'':v.toFixed(2)+' / 4.0 ('+peaLetter(v)+')';
+    $q('#pe-pftg',root).textContent=gtxt(c.pft);$q('#pe-aftg',root).textContent=gtxt(c.aft);
+    $q('#pe-peavg',root).textContent=c.peAvg!=null?c.peAvg.toFixed(2)+' average':'';
+    const t=+p.target;$q('#pe-tv',root).textContent=t.toFixed(2);
+    const rg=$q('#pe-reqg',root),rp=$q('#pe-reqp',root),rn=$q('#pe-reqnote',root);
+    if(c.aft==null||c.peAvg==null){rg.textContent='–';rp.textContent='–';rn.textContent='Enter your AFT and PE class grades to calculate the required PFT.';return;}
+    const need=(t-0.15*c.aft-0.35*c.peAvg)/0.5;
+    if(need>4.0001){rg.textContent='> 4.0';rp.textContent='not possible';rn.textContent='Even a perfect PFT does not reach this target with the AFT and PE grades entered.';return;}
+    const nd=Math.max(0,need);rg.textContent=nd.toFixed(2);
+    if(s.mode==='pts'){const pts=peaGradeToPts(p,nd);rp.textContent=pts==null?'–':pts+' / 500';rn.textContent='Points come from the editable scale at the bottom (an estimate).';}
+    else{rp.textContent=peaLetter(nd)+' or better';rn.textContent='';}
+  }
+  function evCalc(){
+    let tot=0,any=false;
+    PEA_EV.forEach(([id,,,tab,hi])=>{const v=($q('#pe-ev-'+id,root)||{}).value||'';const el=$q('#pe-evp-'+id,root);
+      if(!v.trim()){el.textContent='';return;}
+      const raw=id==='run600'?parseTimeToSec(v):parseFloat(v);const pts=isNaN(raw)||raw==null?0:lookupRealPts(tab,raw,hi);
+      el.textContent=pts+' pts';tot+=pts;any=true;});
+    const at=($q('#pe-ev-aft',root)||{}).value||'';const ap=at.trim()?aftEstPts(parseTimeToSec(at)):null;
+    $q('#pe-evp-aft',root).textContent=ap!=null?ap+' pts (estimate)':'';
+    $q('#pe-evsum',root).textContent=(any?'PFT total: '+tot+' / 500. ':'')+(ap!=null?'AFT: '+ap+' / 500.':'');
+    return {pft:any?tot:null,aft:ap};
+  }
+  root.oninput=e=>{
+    const t=e.target;
+    if(t.id==='pe-pft'){s.pft=t.value;}
+    else if(t.id==='pe-aft'){s.aft=t.value;}
+    else if(t.id==='pe-direct'){s.pea=t.value;}
+    else if(t.id==='pe-target'){p.target=+t.value;}
+    else if(t.id&&t.id.startsWith('pe-ev-')){evCalc();return;}
+    else return;
+    outputs();
+  };
+  root.onchange=e=>{
+    const t=e.target;
+    if(t.id==='pe-sel'){p.sel=t.value;persist();renderPea(root);return;}
+    if(t.dataset.pec!=null){s.pe[+t.dataset.pec]=t.value;persist();outputs();return;}
+    if(t.dataset.pescale!=null){const v=parseFloat(t.value);if(!isNaN(v))p.scale[+t.dataset.pescale][0]=v;persist();renderPea(root);return;}
+    if(t.id==='pe-cumgoal'){p.cumGoal=parseFloat(t.value)||3.0;persist();renderPea(root);return;}
+    if(['pe-pft','pe-aft','pe-direct','pe-target'].includes(t.id)){persist();outputs();}
+  };
+  root.onclick=e=>{
+    const b=e.target.closest('button');if(!b)return;
+    if(b.dataset.pesel){p.sel=b.dataset.pesel;persist();renderPea(root);root.scrollIntoView({behavior:'smooth'});return;}
+    if(b.dataset.pestep){const i=Math.max(0,Math.min(7,idx+(+b.dataset.pestep)));p.sel=PEA_SEMS[i][0];persist();renderPea(root);return;}
+    if(b.dataset.pemode){
+      if(s.mode!==b.dataset.pemode&&b.dataset.pemode!=='pea'&&s.mode!=='pea'){s.pft='';s.aft='';}
+      s.mode=b.dataset.pemode;persist();renderPea(root);return;}
+    if(b.dataset.pedel!=null){s.pe.splice(+b.dataset.pedel,1);persist();renderPea(root);return;}
+    if(b.id==='pe-add'){s.pe.push('A');persist();renderPea(root);return;}
+    if(b.id==='pe-evuse'){const r=evCalc();if(r.pft!=null)s.pft=String(r.pft);if(r.aft!=null)s.aft=String(r.aft);persist();renderPea(root);toast('Points filled in.');return;}
+    if(b.id==='pe-clear'){p.sems[k]={mode:'pts',pea:'',pft:'',aft:'',pe:['A']};persist();renderPea(root);toast(lbl+' cleared.');return;}
+    if(b.id==='pe-scalereset'){p.scale=PEA_SCALE_DEF.map(r=>r.slice());persist();renderPea(root);}
+  };
+  outputs();
 }
-PL.peaCalc=peaCalc;
+PL.peaRecords=()=>peaRecords(peaState());
 
 /* ═════════════ PLAN: planner, gates, years 2–4 ═════════════ */
 function globalToBW(gw){ if(gw<1)return null; const b=Math.ceil(gw/12); if(b>4)return null; return {b,w:gw-(b-1)*12}; }
