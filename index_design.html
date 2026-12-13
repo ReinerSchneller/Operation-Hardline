@@ -1845,15 +1845,18 @@ const B2R={
   thuVol:[35,35,38,38,42,30,45,45,48,48,30,0],
   emom:[3,3,3,3,4,3,4,4,4,4,3,0],
   pushVol:[60,60,70,70,80,60,80,80,80,80,60,30],
-  ammo:[82,0,85,87,0,88,88,90,92,0,95,0], // 0 = the test day carries the ammo max that week
-  ints:['5x800m @ 3:40 (sea level)','6x400m @ 1:40 in boots','none (MTC trial)','6x800m @ 3:44','6x400m @ 1:38 in boots','5x800m @ 3:42','6x800m @ 3:40','7x400m @ 1:36 in boots','6x800m @ 3:36','7x800m @ 3:35','4x400m @ 1:36 in boots','3x200m relaxed'],
-  tempo:['3 mi @ 8:00/mi','3 mi @ 7:55/mi','3.5 mi @ 7:50/mi','none','3.5 mi @ 7:45/mi','3 mi @ 7:45/mi','none','none','none','4 mi @ 7:35/mi','2.5 mi @ 7:40/mi','none'],
+  // Dec 12 rebuild: W16+ re-based on the Dec 8 CFT work (MTC 3:44, ammo 24/24/17 in 45 s sets, about 65 in 2 min)
+  ammo:[82,0,85,70,0,75,78,80,83,0,87,0], // 0 = the test day carries the ammo max that week
+  ammoEmom:[0,0,0,'6 min x 18','6 min x 20','6 min x 20','7 min x 21','7 min x 22','8 min x 22','8 min x 23','5 min x 22',0],
+  mtcGoal:{2:'baseline',5:'3:20',8:'3:08'},
+  ints:['5x800m @ 3:40 (sea level)','6x400m @ 1:40 in boots','none (MTC trial)','6x440yd @ 1:45 in boots','6x220yd @ 0:50 in boots','none (MTC trial)','6x440yd @ 1:38 in boots','4x660yd @ 2:25 in boots','none (MTC trial)','6x220yd @ 0:46 in boots','4x440yd @ 1:30 in boots','3x200m relaxed'],
+  tempo:['3 mi @ 8:00/mi','3 mi @ 7:55/mi','3.5 mi @ 7:50/mi','3 mi @ 7:55/mi','3.5 mi @ 7:45/mi','3 mi @ 7:45/mi','none','none','none','4 mi @ 7:35/mi','2.5 mi @ 7:40/mi','none'],
   longRun:[0,4,0,5,0,4,0,5,0,6,0,0],
   ruckSat:[[5,40,'14:15'],0,[5,40,'14:00'],0,[6,40,'14:00'],0,[4,40,'14:00'],0,[6,45,'13:45'],0,[4,40,'14:00'],0],
   ruckWed:[0,0,0,[3,40,'14:00'],0,[3,40,'14:15'],0,[4,40,'13:45'],0,0,0,0],
   squatKg:[85,87.5,90,92.5,95,92.5,97.5,100,102.5,105,90,0],
   rdlKg:[85,87.5,90,92.5,95,92.5,97.5,100,102.5,105,90,0],
-  manuf:['2:50','2:48','2:46','2:44','2:42','test','2:40','2:38','2:37','2:36','2:35','screener'],
+  manuf:['2:50','2:48','2:46','test','2:48','2:46','2:44','2:42','2:40','2:38','2:37','screener'],
 };
 /* load steps: +step every `every` weeks from the W11 logs. W18 holds W17, W23 drops back, W24 is light */
 function b2n(i){return i<=4?i:i===5?4:Math.min(8,i-1);}
@@ -1866,20 +1869,21 @@ function b2Daily(i,light){
     {e:'Push-ups',t:(light?Math.min(40,B2R.pushVol[i]):B2R.pushVol[i])+' total',s:'full range, sets of 10-15',note:'MANUF has push-ups. Spread across the day, never to failure'},
     {e:'Plank holds',t:'2 x 60-90s',s:'rigid line',note:'PFT event. Keeps the plank at max points with almost no recovery cost'},
     {e:'Evening Negatives',t:light?'1x5 @ 6s':'2x5 @ 6s',s:'BW',note:'close every day with this. Log it in the negatives log'},
+    ...(i>=3?[{e:'Ammo Can Grease-the-Groove',t:light?'2 sets of 15':'3 sets of 20',s:'30lb can or loaded pack',note:'Dec 8: 24, 24, then 17. The third set dies. More frequent easy sets fix that. Smooth reps to lockout, never to failure'}]:[]),
   ];
 }
 const B2_TIME=' SHORT ON TIME: do the first block only and log it. A short session that happens beats a full one that does not.';
 function b2TestPre(i){return [{h:'DAILY MINIMUMS (test day: light)'},{e:'Pull-up Grease-the-Groove',t:'3 sets of '+Math.max(2,B2R.gtgReps[i]-2)+' full reps',s:'strict',note:'early in the day only. Nothing within 3 hours of the test'},{e:'Push-ups',t:'30 total',s:'easy sets',note:'well before the test'}];}
 function b2Mtc(i){return {id:'tue',name:'Tuesday',focus:'CFT: MTC 880yd TIME TRIAL',
   metrics:[['880yd MTC time','m:ss (1st Class goal 2:56 or faster)'],['Effort 1-5','#'],['Total session time','h:mm']],
-  strip:'DEDICATED CFT TEST. 880 yards in boots, flat out, for time. 1st Class goal: 2:56 or faster. Go out at 85 percent for the first 440, then empty the tank. Log the raw time here and in the STANDARDS tab.',
+  strip:'DEDICATED CFT TEST. 880 yards in boots, flat out, for time. 1st Class goal: 2:56 or faster.'+(B2R.mtcGoal[i]&&B2R.mtcGoal[i]!=='baseline'?' THIS TRIAL: '+B2R.mtcGoal[i]+' or faster. Last trial: 3:44 on Dec 8.':'')+' Go out at 85 percent for the first 440, then empty the tank. Log the raw time here and in the STANDARDS tab.',
   blocks:[...b2TestPre(i),{h:'PM SESSION'},{h:'Warmup 2'},{e:'Warmup 2 (see Warmup/Cooldown tab), in boots',t:'15 min',s:'-',note:'strides and buildups in the boots you will test in'},
     {h:'TEST'},{e:'880yd MTC TIME TRIAL',t:'1 x max',s:'boots, goal 2:56',note:'even first half, hard second half. Log the exact time'},
     {h:'AMMO CAN PRIORITY'},{e:'Ammo Can Lifts',t:'3 x 45s on / 45s off',s:'30lb',note:'after the trial, on tired legs, like the real CFT. Log total reps'},
     {h:'Cooldown 2'},{e:'Cooldown 2 (see Warmup/Cooldown tab)',t:'15 min',s:'-',note:''}]};}
 function b2CftSim(i,w){return {id:'wed',name:'Wednesday',focus:'CFT: FULL SIM (MTC, Ammo Can, MANUF)',
   metrics:[['880yd MTC time','m:ss (goal 2:56)'],['Ammo can reps, 2 min','# (goal 95)'],['MANUF time','m:ss (goal 2:35)'],['Total session time incl. transitions','m:ss']],
-  strip:'THE FULL CFT, ONE SESSION, test-day spacing. 1st Class is 235+. Plan targets: MTC 2:56, ammo cans 95, MANUF 2:35. Last full sim on record: MTC 3:10, ammo 77, MANUF 2:50 (208, 2nd Class). This number is the real CFT standing, so run it even if the week went badly.',
+  strip:'THE FULL CFT, ONE SESSION, test-day spacing. 1st Class is 235+. '+(w===5?'Targets this sim: MTC 3:25, ammo cans 72, MANUF 2:48.':w===10?'Targets this sim: MTC 3:04, ammo cans 85, MANUF 2:40.':'Plan targets: MTC 2:56, ammo cans 95, MANUF 2:35.')+' Latest numbers: MTC 3:44 and ammo cans about 65 (Dec 8), MANUF 2:50 (September). This number is the real CFT standing, so run it even if the week went badly.',
   blocks:[...b2TestPre(i),{h:'PM SESSION (boots on)'},{h:'Warmup 2'},{e:'Warmup 2 (see Warmup/Cooldown tab), in boots',t:'15 min',s:'-',note:'covers all three events'},
     {h:'EVENT 1: MOVEMENT TO CONTACT'},{e:'880yd MTC',t:'1 x max',s:'boots, goal 2:56',note:'start the clock'},{e:'Transition',t:'3 min',s:'water only',note:'real CFT spacing'},
     {h:'EVENT 2: AMMO CAN LIFTS'},{e:'Ammo Can 2-min Max',t:'1 x 2 min',s:'30lb, goal 95',note:'24 every 30 s. Steady beats a fast start that dies at 60 s'},{e:'Transition',t:'3 min',s:'water only',note:''},
@@ -1908,7 +1912,7 @@ function b2Bulldog(i){return {id:'fri',name:'Friday',focus:'BULLDOG STACK: FULL 
     {h:'Cooldown 2'},{e:'Cooldown 2 (see Warmup/Cooldown tab)',t:'20 min',s:'-',note:'log every number'}]};}
 function b2ManufTest(i){return {id:'sat',name:'Saturday',focus:'CFT: MANUF TEST + Easy Run',
   metrics:[['MANUF time','m:ss (goal 2:40)'],['Run time','mm:ss'],['Total session time','h:mm']],
-  strip:'Dedicated MANUF test, fresh, first thing. Goal 2:40 or faster today, 2:35 at the screener. Then an easy run.',
+  strip:'Dedicated MANUF test, fresh, first thing. No MANUF time since September (2:50), so this is the new baseline. Goal 2:48 or faster today, 2:35 at the screener. Then an easy run.',
   blocks:[...b2TestPre(i),{h:'Warmup 3'},{e:'Warmup 3 (see Warmup/Cooldown tab)',t:'12 min',s:'-',note:''},
     {h:'TEST'},{e:'MANUF',t:'300yd course, 1 x max',s:'goal 2:40',note:'full course: sprint, crawls, drag, carries, push-ups, throw'},
     {h:'AEROBIC'},{e:'Easy Run',t:'3 mi',s:'Zone 2',note:'conversational'},
@@ -1966,7 +1970,8 @@ function block2Rebuild(w){
       {h:'BLOCK 3: CORE + AMMO'},
       maxWk?{e:'Plank Max Hold',t:'1 max hold',s:'target 3:30+',note:'PFT event. Log it'}:{e:'Hollow Body Hold',t:'3x30s',s:'BW',note:'the position that stops the leg kick on the bar: ribs down, legs locked together'},
       {e:'Hanging Straight-Leg Raises',t:'3x10',s:'BW',note:'legs locked, no swing. Same core control as a strict pull-up'},
-      {e:'Ammo Can Lifts',t:lighten?'2 x 45s':'3 x 45s on / 45s off',s:'30lb',note:'3rd weekly ammo touch. Log total reps'},
+      i>=3&&B2R.ammoEmom[i]?{e:'Ammo Can EMOM',t:B2R.ammoEmom[i]+' reps',s:'30lb',note:'start a set every minute, rest the rest of the minute. Builds the second minute of the 2-min max. Log total reps'}
+        :{e:'Ammo Can Lifts',t:lighten?'2 x 45s':'3 x 45s on / 45s off',s:'30lb',note:'3rd weekly ammo touch. Log total reps'},
       {e:'Farmer Carry',t:'3x50m',s:b2up(75,5,i,2)+'lb DB each hand',note:'grip for the bar and the ammo can carry.'+B2RULE},
       {h:'Cooldown 1'},
       {e:'Cooldown 1 (see Warmup/Cooldown tab)',t:'15-20 min',s:'-',note:'protein right away'},
@@ -1974,7 +1979,7 @@ function block2Rebuild(w){
 
   const tueBuilt={id:'tue',name:'Tuesday',focus:taper?'Sharpen (screener week)':'Run Speed (2-block)',
     metrics:[['Rep splits','list'],['Effort 1-5','#'],['Total session time','h:mm']],
-    strip:'RUN DAY. Runs have been skipped since the Nov 3 AFT, and the 3-mile and MTC are half of the two tests. This session counts toward this week run total. '+(/boots/.test(B2R.ints[i])?'This week is MTC speed: 400s in boots at faster than MTC goal pace.':'This week is 3-mile speed: 800s at faster than 3-mile goal pace.')+' SHORT ON TIME: warmup plus half the reps still counts. Log it.',
+    strip:'RUN DAY. Runs have been skipped since the Nov 3 AFT, and the 3-mile and MTC are half of the two tests. This session counts toward this week run total. '+(/boots/.test(B2R.ints[i])?'This week is MTC speed: repeats in boots at or faster than MTC goal pace.':'This week is 3-mile speed: 800s at faster than 3-mile goal pace.')+' SHORT ON TIME: warmup plus half the reps still counts. Log it.',
     blocks:[
       ...b2Daily(i,taper||lighten),
       {h:'PM SESSION: 2 BLOCKS'},
@@ -1982,12 +1987,12 @@ function block2Rebuild(w){
       {e:'Warmup 2 (see Warmup/Cooldown tab)',t:'15 min',s:'-',note:'strides and buildups included'},
       {e:'A-skip / B-skip / High knees / Butt kicks',t:'2x20m each',s:'-',note:''},
       {h:'BLOCK 2: INTERVALS'},
-      {e:/400m/.test(B2R.ints[i])?'400m Repeats':/200m/.test(B2R.ints[i])?'200m Strides':'800m Repeats',t:B2R.ints[i].split(' @ ')[0],s:B2R.ints[i].split(' @ ')[1]||'relaxed',note:/400m/.test(B2R.ints[i])?'90 s walk between reps. MTC is 880 yards flat out: this is that speed in boots':'2:30 walk/jog between reps. Even splits. If you slow by more than 5 s, stop the set'},
+      /yd/.test(B2R.ints[i])?{e:'MTC Repeats (boots)',t:B2R.ints[i].split(' @ ')[0],s:B2R.ints[i].split(' @ ')[1]||'',note:'walk 2x the rep time between reps. MTC goal pace is 1:28 per 440yd. Same boots as the test. If a rep is 5 s slow, stop the set'}:{e:/400m/.test(B2R.ints[i])?'400m Repeats':/200m/.test(B2R.ints[i])?'200m Strides':'800m Repeats',t:B2R.ints[i].split(' @ ')[0],s:B2R.ints[i].split(' @ ')[1]||'relaxed',note:/400m/.test(B2R.ints[i])?'90 s walk between reps. MTC is 880 yards flat out: this is that speed in boots':'2:30 walk/jog between reps. Even splits. If you slow by more than 5 s, stop the set'},
       ...(taper?[]:[{e:'Strides',t:'4x100m',s:'relaxed speed',note:'closes the speed work'}]),
       {h:'Cooldown 2'},
       {e:'Cooldown 2 (see Warmup/Cooldown tab)',t:'15 min',s:'-',note:''},
     ]};
-  const tue=w===3?b2Mtc(i):tueBuilt;
+  const tue=[3,6,9].includes(w)?b2Mtc(i):tueBuilt; // Dec 12: MTC trials W15, W18, W21
 
   const wr=B2R.ruckWed[i];
   const wedBuilt={id:'wed',name:'Wednesday',focus:taper?'Easy Ammo + Chest (screener week)':'Ammo Cans + Chest + '+(wr?'Ruck':'CFT Conditioning')+' (3-block)',
@@ -2054,8 +2059,7 @@ function block2Rebuild(w){
     ]};
 
   let fri;
-  if(w===4)fri=b2TwoMile(i,'15:00');
-  else if(w===8)fri=b2TwoMile(i,'14:40');
+  if(w===8)fri=b2TwoMile(i,'14:40');
   else if(w===7)fri=b2Bulldog(i);
   else if(w===9)fri=b2ThreeMile(i);
   else if(taper)fri={id:'fri',name:'Friday',focus:'Rest (screener tomorrow)',metrics:[['Sleep last night','hrs'],['Notes','text']],
@@ -2081,7 +2085,7 @@ function block2Rebuild(w){
   const rs=B2R.ruckSat[i], lr=B2R.longRun[i];
   let sat;
   if(taper)sat=b2Screener();
-  else if(w===6)sat=b2ManufTest(i);
+  else if(w===4)sat=b2ManufTest(i); // Dec 12: MANUF baseline moved up to W16
   else sat={id:'sat',name:'Saturday',focus:(rs?'Ruck':'Long Run')+' + MANUF Practice (3-block)',
     metrics:[[rs?'Ruck time':'Run time','mm:ss'],['MANUF fastest round','m:ss'],['Total session time','h:mm']],
     strip:(rs?'':'RUN DAY. ')+'Aerobic base plus CFT skill work. MANUF target this week: '+B2R.manuf[i]+'. Order: AEROBIC, MANUF, FINISHER.',
