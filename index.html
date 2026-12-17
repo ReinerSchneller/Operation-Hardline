@@ -3430,6 +3430,12 @@ function renderDay(days){
       <button class="btn" id="dv-complete" style="background:var(--nvg)">Save + Mark Complete</button>
       <span class="savemsg" id="dv-msg">${saved.completed?'COMPLETED ✓':''}</span>
     </div>
+    <div class="dv-save dv-undo">
+      ${saved.completed?'<button class="btn ghost" id="dv-uncomplete" type="button">Undo Complete</button>':''}
+      ${Object.keys(saved.done||{}).length?'<button class="btn ghost" id="dv-uncheck" type="button">Uncheck All Rows</button>':''}
+      ${(saved.swappedTemplate||saved.customEvent)?'<button class="btn ghost" id="dv-unswap" type="button">Undo Day Swap</button>':''}
+      ${(saved.completed||Object.keys(saved.actual||{}).length||Object.keys(saved.done||{}).length||saved.notes||saved.swappedTemplate||saved.customEvent)?'<button class="btn ghost" id="dv-clear" type="button" style="border-color:var(--alert);color:var(--alert)">Clear Day</button>':''}
+    </div>
   </div>`;
 
   $('dayview').querySelectorAll('input[data-c]').forEach(cb=>{
@@ -3463,6 +3469,25 @@ function renderDay(days){
     await saveWeekData(curB,curW,weekData);
     renderDay(days);
     renderDayGrid(buildDays(curB,curW));
+  });
+  /* Dec 17: undo tools. Undo Complete and Uncheck keep your numbers. Clear Day wipes the day (two taps). */
+  const undoSave=async(rec,msg)=>{
+    weekData[curDay]={...rec,savedAt:new Date().toISOString()};
+    await saveWeekData(curB,curW,weekData);
+    renderDay(days);renderDayGrid(buildDays(curB,curW));
+    const m=$('dv-msg');if(m)m.textContent=msg;
+  };
+  const ucBtn=$('dv-uncomplete');
+  if(ucBtn)ucBtn.addEventListener('click',()=>undoSave({...(weekData[curDay]||{}),completed:false},'MARKED NOT COMPLETE · numbers kept'));
+  const unBtn=$('dv-uncheck');
+  if(unBtn)unBtn.addEventListener('click',()=>undoSave({...(weekData[curDay]||{}),done:{}},'ROW CHECKS CLEARED · numbers kept'));
+  const usBtn=$('dv-unswap');
+  if(usBtn)usBtn.addEventListener('click',()=>undoSave({...(weekData[curDay]||{}),swappedTemplate:null,customEvent:null},'BACK TO THE SCHEDULED WORKOUT'));
+  const clBtn=$('dv-clear');
+  if(clBtn)clBtn.addEventListener('click',async()=>{
+    if(!clBtn.dataset.arm){clBtn.dataset.arm='1';clBtn.textContent='Tap again to clear this day';setTimeout(()=>{if(clBtn.isConnected){delete clBtn.dataset.arm;clBtn.textContent='Clear Day';}},4000);return;}
+    try{if(typeof PL!=='undefined'&&PL.clearSets)PL.clearSets(curB+'|'+curW+'|'+curDay);}catch(e){}
+    await undoSave({cleared:true},'DAY CLEARED');
   });
   const resetBtn=$('reset-day-btn');
   if(resetBtn)resetBtn.addEventListener('click',async()=>{
@@ -4064,7 +4089,7 @@ function parseLbFromText(s){
   const bare=/^\s*(\d+(?:\.\d+)?)\s*$/.exec(s);if(bare&&+bare[1]>=20)return +bare[1];
   return null;
 }
-function hasLoad(x){return (x.sets&&x.sets.some(st=>st&&+st[0]>0))||parseLbFromText(x.act)!=null;}
+function hasLoad(x){return (x.sets&&x.sets.some(st=>st&&+st[0]>0))||parseLbFromText(x.act)!=null||/\d\s*[x×]\s*\d/i.test(String(x.act||''));} // Dec 17: '150x8, 150x8' counts as a load
 function lastFor(name,curKey){
   const H=buildHist();
   const hit=H.ex.filter(x=>x.name===name&&x.key!==curKey);
@@ -4074,24 +4099,47 @@ function lastFor(name,curKey){
   for(let i=hit.length-1;i>=0;i--){if(hasLoad(hit[i]))return hit[i];}
   return hit[hit.length-1];
 }
+/* Dec 17: load calculation. Baseline = W14 and W15 logs (older logs were inaccurate).
+   All sets hit the target reps at the top weight -> +step. Missed reps -> the load your sets support:
+   average estimated 1RM across your sets (Epley: w x (1 + reps/30)), converted back to the target reps,
+   rounded down to 2.5 lb and never above what you lifted. */
+function setsFromText(s){
+  const out=[];const re=/(\d+(?:\.\d+)?)\s*[x×]\s*(\d+)/ig;let m;
+  while((m=re.exec(String(s||''))))out.push([m[1],m[2]]);
+  return out;
+}
+function cleanSets(last){
+  let ss=(last&&last.sets)?last.sets:[];
+  ss=ss.filter(s=>s&&s[0]!==''&&s[0]!=null&&!isNaN(+s[0])&&+s[0]>0&&s[1]!==''&&+s[1]>0);
+  if(!ss.length&&last)ss=setsFromText(last.act);
+  return ss.map(s=>[+s[0],+s[1]]).filter(s=>s[1]>0&&s[1]<=30);
+}
+const LOAD_BASE_GW=14, LOAD_ADJ_GW=16;
+function lastForBase(name,curKey,curGW){
+  const H=buildHist();
+  const hit=H.ex.filter(x=>x.name===name&&x.key!==curKey&&x.gw>=LOAD_BASE_GW&&(curGW==null||x.gw<curGW));
+  if(!hit.length)return null;
+  hit.sort((a,b)=>(a.gw-b.gw)||(a.date||a.savedAt||'').localeCompare(b.date||b.savedAt||''));
+  for(let i=hit.length-1;i>=0;i--){if(cleanSets(hit[i]).length)return hit[i];}
+  return null;
+}
 function suggestNext(last,tgt,name){
   if(!last)return null;
   const step=LOWER.test(name)?10:5;
-  let top=null,allHit=false;
-  if(last.sets){
-    const ws=last.sets.filter(s=>s&&s[0]!==''&&s[0]!=null&&!isNaN(+s[0])&&+s[0]>0);
-    if(ws.length){
-      top=Math.max(...ws.map(s=>+s[0]));
-      const need=tgt?tgt.lo:null;
-      const atTop=ws.filter(s=>+s[0]===top);
-      allHit=need!=null&&atTop.length>=Math.min(tgt?tgt.sets:3,ws.length)&&atTop.every(s=>+s[1]>=need);
-    }
-  }
-  if(top==null){top=parseLbFromText(last.act);}
-  if(top==null)return null;
-  return allHit?{w:top+step,why:'hit all reps last time'}:{w:top,why:'repeat until every set hits the rep target'};
+  const ss=cleanSets(last);
+  if(!ss.length){const t=parseLbFromText(last.act);return t==null?null:{w:t,why:'repeat'};}
+  const top=Math.max(...ss.map(s=>s[0]));
+  if(!tgt)return {w:top,why:'repeat'};
+  const atTop=ss.filter(s=>s[0]===top);
+  const allHit=atTop.length>=tgt.sets&&atTop.every(s=>s[1]>=tgt.lo); // every planned set, not just the ones you got to
+  if(allHit)return {w:top+step,why:'hit all reps last time'};
+  const e1=ss.reduce((a,s)=>a+s[0]*(1+s[1]/30),0)/ss.length;
+  let w=Math.floor(e1/(1+tgt.lo/30)/2.5)*2.5;
+  w=Math.min(w,top);
+  return {w,why:'missed reps',miss:true};
 }
 PL.lastFor=lastFor;PL.suggestNext=suggestNext;
+PL.clearSets=key=>{if(D.sets&&D.sets[key]){delete D.sets[key];save();}PL.histCache=null;};
 
 /* ───────── set logging + last-time (injected into the day view) ───────── */
 /* target follows your log: if what you logged beats the plan, the shown load becomes your number
@@ -4106,7 +4154,8 @@ function planLb(txt){
 function liftTarget(cell,sg,last){
   if(!cell||!sg||!sg.w||cell.dataset.plTgt)return;
   const tn=[...cell.childNodes].find(n=>n.nodeType===3&&n.textContent.trim());if(!tn)return;
-  const orig=tn.textContent;const plan=planLb(orig);if(plan==null||sg.w<=plan)return;
+  const orig=tn.textContent;const plan=planLb(orig);if(plan==null||sg.w===plan)return;
+  if(sg.w<plan&&!sg.miss)return;
   if(/^\s*BW\b/i.test(orig)&&!/BW\s*\+/i.test(orig))return;
   cell.dataset.plTgt='1';cell.dataset.plPlan=orig.trim();
   const isKg=/^\s*[\d.]+\s*kg/i.test(orig);
@@ -4114,7 +4163,8 @@ function liftTarget(cell,sg,last){
   const bw=/^\s*BW\s*\+/i.test(orig)?'BW+':'';
   tn.textContent=(isKg?Math.round(sg.w/2.2046*2)/2+'kg ('+sg.w+'lb)':bw+sg.w+'lb')+(rest&&!/each side/.test(rest)?' '+rest:'');
   const tag=document.createElement('div');tag.className='pl-tgtup';
-  tag.textContent='TARGET RAISED FROM YOUR LOG · plan said '+plan+'lb'+(sg.why==='hit all reps last time'?' · you hit every set, so +step':'');
+  tag.textContent=sg.w>plan?('TARGET RAISED FROM YOUR LOG · plan said '+plan+'lb'+(sg.why==='hit all reps last time'?' · you hit every set, so +step':'')):('TARGET SET FROM YOUR LOG · plan said '+plan+'lb · you missed reps last time, so this is the load your sets support');
+  if(sg.w<plan)tag.style.color='var(--amber)';
   tn.after(tag);
 }
 function curKeyStr(){ try{return curB+'|'+curW+'|'+curDay;}catch(e){return '';} }
@@ -4133,16 +4183,18 @@ function enhanceDay(){
     const tgtTxt=tgtCell.textContent;
     const tgt=parseTarget(tgtTxt);
     const last=lastFor(name.toLowerCase(),key);
-    const sg=suggestNext(last,tgt,name);
-    try{liftTarget(sugCell,sg,last);}catch(e){}
-    if(last){
+    const gwNow=curB===1?curW:curB===2?curW+12:null;
+    const base=gwNow!=null&&gwNow>=LOAD_ADJ_GW?lastForBase(name.toLowerCase(),key,gwNow):null;
+    const sg=base?suggestNext(base,tgt,name):null;
+    try{liftTarget(sugCell,sg,base);}catch(e){}
+    const shown=base||last;
+    if(shown){const last=shown;
       const d=document.createElement('div');d.className='pl-last';
       let txt='LAST '+(last.date?shortDate(last.date):'')+': ';
       if(last.sets){txt+=last.sets.filter(s=>s&&(s[0]!==''||s[1]!=='')).map(s=>(s[0]!==''?s[0]+'×':'')+s[1]).join(', ');}
       else txt+=last.act;
-      if(sg)txt+='  →  NEXT: '+sg.w+' lb';
       d.textContent=txt;
-      d.title=sg?('Suggestion: '+sg.why):'';
+      d.title='What you logged last time';
       (sugCell||exCell).appendChild(d);
     }
     if(tgt&&tgt.sets>=1&&tgt.sets<=12&&!/run|jog|mile|plank|hang|walk|ruck|swim|stretch|mobility/i.test(name)){
