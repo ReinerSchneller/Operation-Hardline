@@ -7863,6 +7863,7 @@ html{scroll-behavior:smooth}
   function haptic(){
     try{
       if(matchMedia('(prefers-reduced-motion:reduce)').matches)return;
+      if(document.body.classList.contains('fx-off'))return;
       if(navigator.vibrate){navigator.vibrate(8);return;}
       if(!sw){const l=document.createElement('label');l.setAttribute('aria-hidden','true');l.style.cssText='position:fixed;left:-9999px;top:0;opacity:0;pointer-events:none';
         const i=document.createElement('input');i.type='checkbox';i.setAttribute('switch','');i.tabIndex=-1;l.appendChild(i);document.body.appendChild(l);sw=l;}
@@ -7925,6 +7926,86 @@ html{scroll-behavior:smooth}
   /* open straight to today's workout once per visit */
   setTimeout(()=>{try{if(sessionStorage.getItem('hl-today'))return;sessionStorage.setItem('hl-today','1');}catch(e){}
     const p=P();if(p&&p.goToday&&p.progWeek&&p.progWeek()!=null)p.goToday();},1400);
+})();
+</script>
+
+<!-- Dec 19: touch feedback. Press on finger-down, pop on release, picks stand out, others fade, check-off flash. Full / Soft / Off in Settings. -->
+<style id="dec19-fx-css">
+:root{--fx-press:.9;--fx-press-card:.96;--fx-pop:1.07;--fx-pick:1.04;--fx-fade:.5;--ez:cubic-bezier(.23,1,.32,1)}
+body.fx-soft{--fx-press:.95;--fx-press-card:.985;--fx-pop:1.03;--fx-pick:1.02;--fx-fade:.7}
+.btn,.pl-mini,.pl-setbtn,.cdopt,.pl-x,#nav button,#blksel button,#wksel button,.daycard,.check-strip label{transition:transform .15s var(--ez),opacity .18s ease,box-shadow .18s ease;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+.btn:active,.pl-mini:active,.pl-setbtn:active,.cdopt:active,.daycard:active{transform:none}
+.fxdown{transition:none!important;transform:scale(var(--fx-press))!important}
+.daycard.fxdown,.check-strip label.fxdown{transform:scale(var(--fx-press-card))!important}
+.fxpop{animation:fxpop .3s var(--ez)}
+body.fx-soft .fxpop{animation-duration:.2s}
+@keyframes fxpop{0%{transform:scale(var(--fx-press))}55%{transform:scale(var(--fx-pop))}100%{transform:scale(1)}}
+/* the pick stands out, the rest fade */
+#daygrid .daycard{--pc:var(--bone)}
+#daygrid .daycard.t-pull{--pc:var(--alert)}#daygrid .daycard.t-run{--pc:var(--nvg)}#daygrid .daycard.t-cft{--pc:var(--amber)}#daygrid .daycard.t-rest{--pc:var(--steel)}
+#daygrid .daycard.on{transform:scale(var(--fx-pick));z-index:2;box-shadow:0 0 0 2px var(--pitch),0 0 0 4px var(--pc)}
+#daygrid:has(.daycard.on) .daycard:not(.on):not(:hover):not(:focus-visible){opacity:var(--fx-fade)}
+#blksel button.on,#wksel button.on{transform:scale(var(--fx-pick));box-shadow:0 0 0 2px var(--pitch),0 0 0 4px var(--bone);position:relative;z-index:2}
+#blksel:has(button.on) button:not(.on):not(:hover):not(:focus-visible),#wksel:has(button.on) button:not(.on):not(:hover):not(:focus-visible){opacity:var(--fx-fade)}
+.pl-pills:has(button.on) button:not(.on):not(:hover):not(:focus-visible){opacity:var(--fx-fade)}
+.pl-pills button.on{transform:scale(var(--fx-pick))}
+/* check off: box pops, row flashes green, row stays */
+.fxcheck{animation:fxcheck .32s var(--ez)}
+@keyframes fxcheck{0%{transform:scale(.6)}50%{transform:scale(1.4)}100%{transform:scale(1)}}
+tr.fxflash td{animation:fxflash .5s ease}
+@keyframes fxflash{0%{background:rgba(90,158,111,.45)}100%{background:transparent}}
+body.fx-soft tr.fxflash td{animation-duration:.35s}
+/* Off: no motion, colors stay */
+body.fx-off .fxdown,body.fx-off .daycard.fxdown{transform:none!important}
+body.fx-off .fxpop,body.fx-off .fxcheck{animation:none}
+body.fx-off #daygrid .daycard.on,body.fx-off #blksel button.on,body.fx-off #wksel button.on,body.fx-off .pl-pills button.on{transform:none}
+#fx-set{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 4px}
+#fx-set button{min-width:84px}
+#fx-set button.on{border-color:var(--nvg);color:var(--nvg)}
+@media (prefers-reduced-motion:reduce){.fxdown,.daycard.fxdown{transform:none!important}.fxpop,.fxcheck{animation:none}#daygrid .daycard.on,#blksel button.on,#wksel button.on,.pl-pills button.on{transform:none}}
+</style>
+<script id="dec19-fx-js">
+(function(){
+  const KEY='hl-fx';
+  const get=()=>{try{return localStorage.getItem(KEY)||'full';}catch(e){return 'full';}};
+  function apply(v){document.body.classList.remove('fx-full','fx-soft','fx-off');document.body.classList.add('fx-'+v);
+    document.querySelectorAll('#fx-set button').forEach(b=>{const on=b.dataset.fx===v;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);});}
+  window.hlFx=get;
+  const SEL='.btn,.pl-mini,.pl-setbtn,.cdopt,.pl-x,#nav button,#blksel button,#wksel button,.daycard,.check-strip label,.pl-pills button';
+  let cur=null;
+  document.addEventListener('pointerdown',e=>{
+    if(get()==='off')return;
+    const el=e.target.closest(SEL);if(!el||el.disabled)return;
+    cur=el;el.classList.remove('fxpop');el.classList.add('fxdown');
+  },{passive:true,capture:true});
+  const up=e=>{
+    const el=cur;cur=null;if(!el)return;
+    el.classList.remove('fxdown');
+    if(e.type==='pointerup'&&get()!=='off'){void el.offsetWidth;el.classList.add('fxpop');setTimeout(()=>el.classList.remove('fxpop'),320);}
+  };
+  ['pointerup','pointercancel','pointerleave'].forEach(t=>document.addEventListener(t,up,{passive:true,capture:true}));
+  // check off an exercise row
+  document.addEventListener('change',e=>{
+    const cb=e.target;if(!cb.matches||!cb.matches('#dayview input[data-c]')||!cb.checked)return;
+    if(get()==='off')return;
+    cb.classList.remove('fxcheck');void cb.offsetWidth;cb.classList.add('fxcheck');
+    const tr=cb.closest('tr');if(tr){tr.classList.remove('fxflash');void tr.offsetWidth;tr.classList.add('fxflash');setTimeout(()=>tr.classList.remove('fxflash'),520);}
+    try{if(navigator.vibrate)navigator.vibrate([10,30,18]);}catch(x){}
+  },true);
+  // Settings switch
+  function addSetting(){
+    if(document.getElementById('fx-set'))return;
+    const r=document.getElementById('restore-callouts');if(!r)return;
+    const wrap=document.createElement('div');
+    wrap.innerHTML='<div class="crate"><span class="tag">Motion and Touch Feedback</span><span class="rule"></span><span class="code">HOW TAPS ANSWER YOU</span></div>'+
+      '<div class="callout">Full: buttons press and pop, your pick stands out, rows flash green when checked. Soft: the same, smaller. Off: no motion, colors stay.</div>'+
+      '<div id="fx-set"><button type="button" class="btn ghost" data-fx="full">Full</button><button type="button" class="btn ghost" data-fx="soft">Soft</button><button type="button" class="btn ghost" data-fx="off">Off</button></div>';
+    r.after(wrap);
+    wrap.addEventListener('click',e=>{const b=e.target.closest('[data-fx]');if(!b)return;try{localStorage.setItem(KEY,b.dataset.fx);}catch(x){}apply(b.dataset.fx);});
+    apply(get());
+  }
+  const start=()=>{apply(get());addSetting();};
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start);else start();
 })();
 </script>
 
