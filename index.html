@@ -4498,18 +4498,10 @@ const AC=window.AudioContext||window.webkitAudioContext;
 let actx=null;
 /* iPhone/iPad: audio only starts after a tap, and the ringer switch mutes web audio unless the
    page asks for "playback". Unlock on the first touches and keep the context awake. */
-function audioUnlock(){
-  try{
-    if(navigator.audioSession&&navigator.audioSession.type!=='playback')navigator.audioSession.type='playback';
-    if(!AC)return; actx=actx||new AC();
-    if(actx.state==='suspended')actx.resume();
-    const b=actx.createBuffer(1,1,22050),src=actx.createBufferSource();src.buffer=b;src.connect(actx.destination);src.start(0);
-  }catch(e){}
-}
-['pointerdown','touchend','keydown'].forEach(ev=>document.addEventListener(ev,()=>{if(!actx||actx.state!=='running')audioUnlock();},{passive:true,capture:true}));
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&actx&&actx.state==='suspended')actx.resume();});
-function soundOn(){try{return !(D&&D.mute);}catch(e){return true;}}
-function tone(freq,ms,at,vol,type){
+/* Dec 19: sound removed. Opening web audio paused the user's music on iPhone. Vibration stays for Android. */
+function audioUnlock(){}
+function soundOn(){return false;}
+function tone(freq,ms,at,vol,type){return;
   const o=actx.createOscillator(),g=actx.createGain();
   o.type=type||'sine';o.frequency.value=freq;
   const t=actx.currentTime+(at||0),d=(ms||150)/1000,v=vol||0.22;
@@ -4539,7 +4531,7 @@ const CUES={
 };
 function cue(name){if(!soundOn())return;try{if(!AC)return;actx=actx||new AC();if(actx.state==='suspended')actx.resume();(CUES[name]||CUES.pip)();}catch(e){}}
 PL.cue=cue;PL.audioUnlock=audioUnlock;
-PL.toggleMute=()=>{D.mute=!D.mute;save();if(!D.mute){audioUnlock();cue('go');}return !D.mute;};
+PL.toggleMute=()=>false;
 const TM={mode:null,label:'',acc:0,t0:null,iv:null,cfg:{},lastKey:'',reps:0,done:false};
 function tmElapsed(){return TM.acc+(TM.t0!=null?Date.now()-TM.t0:0);}
 function tmState(){
@@ -4619,7 +4611,7 @@ function renderDrawer(){
   const running=TM.mode&&TM.t0!=null;
   const hasT=!!TM.mode;
   d.innerHTML=`
-   <div class="pl-dh"><b>TIMERS</b><span><button type="button" class="pl-x" data-act="snd">${D.mute?'SOUND OFF':'SOUND ON'}</button> <button type="button" class="pl-x" data-act="close">CLOSE ▾</button></span></div>
+   <div class="pl-dh"><b>TIMERS</b><span><button type="button" class="pl-x" data-act="close">CLOSE ▾</button></span></div>
    <div class="pl-tm-prog"><i id="pl-tm-bar"></i></div>
    <div class="pl-tm-big"><div id="pl-tm-main">${hasT?tmState().main:'0:00'}</div><div id="pl-tm-sub" class="mono">${hasT?E(tmState().sub):'pick a timer'}</div></div>
    ${hasT&&TM.mode==='cd'&&TM.cfg.counter?`<button type="button" class="pl-tap" data-act="tap">+1 REP<span id="pl-tm-reps">${TM.reps}</span></button>`:''}
@@ -6892,7 +6884,7 @@ function negDraw(){
 function negRender(){
   const el=negEl();const c=NG.cfg;
   el.innerHTML=`<div class="pl-ng-in">
-    <div class="pl-ng-top"><b>NEGATIVES TEMPO</b>${NG.row?`<span class="mono">${E(NG.row.name)}</span>`:''}<button type="button" class="pl-mini" id="ng-snd">${D.mute?'SOUND OFF':'SOUND ON'}</button><button type="button" class="pl-ng-x" id="ng-close" aria-label="Close">✕</button></div>
+    <div class="pl-ng-top"><b>NEGATIVES TEMPO</b>${NG.row?`<span class="mono">${E(NG.row.name)}</span>`:''}<button type="button" class="pl-ng-x" id="ng-close" aria-label="Close">✕</button></div>
     <div class="pl-ng-face"><div id="ng-lab">READY</div><div id="ng-big">${c.down}</div><div class="pl-track"><i id="ng-bar"></i></div><div class="mono" id="ng-cnt">SET 1/${c.sets} · REP 1/${c.reps}</div></div>
     <div class="pl-ng-set">${NG_FIELDS.map(([k,l,mn,mx,st])=>{const opts=[];for(let v=mn;v<=mx;v+=st)opts.push(v);return `<div class="pl-ng-f"><span>${l}</span><div><button type="button" data-ng="${k}" data-d="-${st}">−</button><select data-ngs="${k}">${opts.map(v=>`<option${v===c[k]?' selected':''}>${v}</option>`).join('')}</select><button type="button" data-ng="${k}" data-d="${st}">+</button></div></div>`;}).join('')}</div>
     <div class="mono pl-sm" id="ng-sum">${negSummary()}</div>
