@@ -2723,6 +2723,11 @@ function getWorkoutTemplate(b,w,templateKey){
     const se=TEMPLATE_CATALOG.standard.find(t=>t.key===templateKey);
     if(se)return buildDays(2,w).find(d=>d.id===se.homeId)||null;
   }
+  if(typeof templateKey==='string'&&templateKey.indexOf('wk:')===0){ // Dec 18: any week's workout
+    const p=templateKey.split(':');const gw=+p[1];const bb=Math.ceil(gw/12),ww=gw-(bb-1)*12;
+    try{const src=buildDays(bb,ww).find(d=>d.id===p[2]);if(!src)return null;
+      return Object.assign({},src,{focus:src.focus+' (from W'+gw+' '+p[2].toUpperCase()+')'});}catch(e){return null;}
+  }
   if(templateKey==='cftfull')return cftFullSimDay(BP,i);
   if(typeof templateKey==='string'&&templateKey.indexOf('day:')===0){
     return buildDays(b,w).find(d=>d.id===templateKey.slice(4))||null;
@@ -3320,7 +3325,10 @@ function renderDayGrid(days){
       const alt=getWorkoutTemplate(curB,curW,dayData.swappedTemplate);
       if(alt){displayFocus=alt.focus;swappedMark='<i style="color:var(--amber);font-style:normal">↻ </i>';}
     }
-    return `<button class="daycard ${d.id===curDay?'on':''}" data-d="${d.id}">
+    const tf=String(displayFocus||'').toUpperCase();
+    const ty=/REST|RECOVERY|WEEKLY CHECK/.test(tf)?'rest':/CFT|AMMO|MTC|MANUF|BULLDOG|SCREENER/.test(tf)?'cft':/RUN|TEMPO|SPEED|INTERVAL|MILE|TRIAL|SPRINT/.test(tf)?'run':/PULL/.test(tf)?'pull':'lift';
+    let isToday=false;try{const P=window.PL||(typeof PL!=='undefined'?PL:null);if(P&&P.progWeek&&typeof curB==='number'){const gwv=(curB-1)*12+curW;const ids=['mon','tue','wed','thu','fri','sat','sun'];isToday=P.progWeek()===gwv&&ids[(new Date().getDay()+6)%7]===d.id;}}catch(e){}
+    return `<button class="daycard t-${ty} ${d.id===curDay?'on':''} ${isToday?'is-today':''}" data-d="${d.id}">${isToday?'<span class="today-tag">TODAY</span>':''}
       <span class="dn">${esc(d.name.includes(' ')?d.name:d.name.slice(0,3))}</span>
       <span class="df">${swappedMark}${esc(displayFocus)}</span>
       ${st?`<span class="badge ${st}">${st==='done'?'✓':'…'}</span>`:''}
@@ -3364,11 +3372,19 @@ function renderDay(days){
   }
   const wcRefs=isCustom?null:getWarmupCooldownRefs(d);
   const act=saved.actual||{}, done=saved.done||{}, chk=saved.checklist||{}, mets=saved.metrics||{};
-  let rows='',ri=0;
+  let rows='',ri=0,sec='s-gen';
+  const secOf=h=>{const u=String(h).toUpperCase();
+    if(/WARMUP|COOLDOWN|DAILY|REST|AFTER/.test(u))return 's-gen';
+    if(/AMMO|CFT|MANUF|MOVEMENT|EVENT|TEST|TRANSITION/.test(u))return 's-cft';
+    if(/RUN|INTERVAL|TEMPO|AEROBIC|SPEED|DRILL/.test(u))return 's-run';
+    if(/PULL/.test(u))return 's-pull';
+    if(/ARMS|SHOULDER|CHEST|TRICEP|LEGS|PUSH/.test(u))return 's-lift';
+    if(/CORE|FINISHER/.test(u))return 's-core';
+    return 's-gen';};
   d.blocks.forEach(bl=>{
-    if(bl.h){rows+=`<tr class="bh"><td colspan="5">${esc(bl.h)}</td></tr>`;return;}
+    if(bl.h){sec=secOf(bl.h);rows+=`<tr class="bh ${sec}"><td colspan="5">${esc(bl.h)}</td></tr>`;return;}
     const idx=ri++;
-    rows+=`<tr class="${done[idx]?'rowdone':''}" data-r="${idx}">
+    rows+=`<tr class="${done[idx]?'rowdone':''} ${sec}" data-r="${idx}">
       <td class="ex">${esc(bl.e)}${bl.note?`<small>${esc(bl.note)}</small>`:''}</td>
       <td class="tgt">${esc(bl.t)}</td>
       <td class="sug">${esc(bl.s)}</td>
@@ -3398,6 +3414,15 @@ function renderDay(days){
     </div>
     <div class="cdpanel" id="cd-panel" style="display:none">
       <div class="cdpanel-title">Pick a workout for ${esc(scheduledDay.name)} — replaces the scheduled session, uses this week's real numbers</div>
+      <div class="cdcat">
+        <div class="cdcat-label">From Another Week</div>
+        <div class="cd-wkpick">
+          <select id="cd-wk">${Array.from({length:24},(_,k)=>k+1).filter(g=>g>=4).map(g=>`<option value="${g}" ${g===off+curW?'selected':''}>W${g}</option>`).join('')}</select>
+          <select id="cd-wkday">${['mon','tue','wed','thu','fri','sat','sun'].map(x=>`<option value="${x}" ${x===curDay?'selected':''}>${x.toUpperCase()}</option>`).join('')}</select>
+          <button class="btn ghost" id="cd-wkuse" type="button">Use This Workout</button>
+        </div>
+        <div class="cd-wkprev mono" id="cd-wkprev"></div>
+      </div>
       ${catalogHtml}
       <div class="cdcat" style="margin-top:16px;padding-top:14px;border-top:1px solid var(--line)">
         <div class="cdcat-label">Create Custom Event</div>
@@ -3434,7 +3459,17 @@ function renderDay(days){
       ${saved.completed?'<button class="btn ghost" id="dv-uncomplete" type="button">Undo Complete</button>':''}
       ${Object.keys(saved.done||{}).length?'<button class="btn ghost" id="dv-uncheck" type="button">Uncheck All Rows</button>':''}
       ${(saved.swappedTemplate||saved.customEvent)?'<button class="btn ghost" id="dv-unswap" type="button">Undo Day Swap</button>':''}
+      ${(Object.keys(saved.actual||{}).length||Object.keys(saved.metrics||{}).length||saved.notes||saved.completed)?'<button class="btn ghost" id="dv-move" type="button">Move This Day</button>':''}
       ${(saved.completed||Object.keys(saved.actual||{}).length||Object.keys(saved.done||{}).length||saved.notes||saved.swappedTemplate||saved.customEvent)?'<button class="btn ghost" id="dv-clear" type="button" style="border-color:var(--alert);color:var(--alert)">Clear Day</button>':''}
+    </div>
+    <div class="cdpanel" id="mv-panel" style="display:none">
+      <div class="cdpanel-title">Move everything you logged here to another day. The workout comes with it, so every number stays on the right exercise.</div>
+      <div class="cd-wkpick">
+        <select id="mv-wk">${Array.from({length:24},(_,k)=>k+1).filter(g=>g>=4).map(g=>`<option value="${g}" ${g===off+curW?'selected':''}>W${g}</option>`).join('')}</select>
+        <select id="mv-day">${['mon','tue','wed','thu','fri','sat','sun'].map(x=>`<option value="${x}" ${x===curDay?'selected':''}>${x.toUpperCase()}</option>`).join('')}</select>
+        <button class="btn" id="mv-go" type="button">Move</button>
+      </div>
+      <div class="mono cd-wkprev" id="mv-msg"></div>
     </div>
   </div>`;
 
@@ -3488,6 +3523,41 @@ function renderDay(days){
     if(!clBtn.dataset.arm){clBtn.dataset.arm='1';clBtn.textContent='Tap again to clear this day';setTimeout(()=>{if(clBtn.isConnected){delete clBtn.dataset.arm;clBtn.textContent='Clear Day';}},4000);return;}
     try{if(typeof PL!=='undefined'&&PL.clearSets)PL.clearSets(curB+'|'+curW+'|'+curDay);}catch(e){}
     await undoSave({cleared:true},'DAY CLEARED');
+  });
+  /* Dec 18: workout from another week */
+  const gwToBW=g=>{const bb=Math.ceil(g/12);return {b:bb,w:g-(bb-1)*12};};
+  const wkPrev=()=>{const g=+$('cd-wk').value,dy=$('cd-wkday').value;const t=gwToBW(g);let f='';try{const x=buildDays(t.b,t.w).find(z=>z.id===dy);f=x?x.focus:'no workout';}catch(e){f='';}$('cd-wkprev').textContent='W'+g+' '+dy.toUpperCase()+': '+f;};
+  if($('cd-wk')){$('cd-wk').addEventListener('change',wkPrev);$('cd-wkday').addEventListener('change',wkPrev);wkPrev();
+    $('cd-wkuse').addEventListener('click',async()=>{
+      const key='wk:'+$('cd-wk').value+':'+$('cd-wkday').value;
+      const prev=weekData[curDay]||{};
+      weekData[curDay]={...prev,swappedTemplate:key,customEvent:null,savedAt:new Date().toISOString()};
+      await saveWeekData(curB,curW,weekData);renderDay(days);renderDayGrid(buildDays(curB,curW));
+    });}
+  /* Dec 18: move a logged day to another week/day */
+  const mvBtn=$('dv-move');
+  if(mvBtn)mvBtn.addEventListener('click',()=>{const p=$('mv-panel');p.style.display=p.style.display==='none'?'block':'none';});
+  const mvGo=$('mv-go');
+  if(mvGo)mvGo.addEventListener('click',async()=>{
+    const tg=+$('mv-wk').value, td=$('mv-day').value, t=gwToBW(tg), srcGW=off+curW;
+    if(t.b===curB&&t.w===curW&&td===curDay){$('mv-msg').textContent='That is this day. Pick a different week or day.';return;}
+    try{flushSave&&flushSave();}catch(e){}
+    const rec={...(weekData[curDay]||{})};
+    let key=rec.swappedTemplate||null;
+    if(!rec.customEvent){
+      if(!key)key='wk:'+srcGW+':'+curDay;
+      else if(key.indexOf('day:')===0)key='wk:'+srcGW+':'+key.slice(4);
+    }
+    const tData=await loadWeekData(t.b,t.w)||{};
+    const busy=tData[td]&&(Object.keys(tData[td].actual||{}).length||tData[td].completed||tData[td].notes);
+    if(busy&&!mvGo.dataset.arm){mvGo.dataset.arm='1';mvGo.textContent='W'+tg+' '+td.toUpperCase()+' has data. Tap to overwrite';return;}
+    tData[td]={...rec,swappedTemplate:rec.customEvent?null:key,dayName:(tData[td]&&tData[td].dayName)||rec.dayName,savedAt:new Date().toISOString()};
+    await saveWeekData(t.b,t.w,tData);
+    try{const P=window.PL||(typeof PL!=='undefined'?PL:null);if(P&&P.moveSets)P.moveSets(curB+'|'+curW+'|'+curDay,t.b+'|'+t.w+'|'+td);}catch(e){}
+    weekData[curDay]={cleared:true,savedAt:new Date().toISOString()};
+    await saveWeekData(curB,curW,weekData);
+    curB=t.b;curW=t.w;curDay=td;await go();
+    const m=$('dv-msg');if(m)m.textContent='MOVED HERE FROM W'+srcGW;
   });
   const resetBtn=$('reset-day-btn');
   if(resetBtn)resetBtn.addEventListener('click',async()=>{
@@ -4140,6 +4210,7 @@ function suggestNext(last,tgt,name){
 }
 PL.lastFor=lastFor;PL.suggestNext=suggestNext;
 PL.clearSets=key=>{if(D.sets&&D.sets[key]){delete D.sets[key];save();}PL.histCache=null;};
+PL.moveSets=(a,b)=>{if(D.sets&&D.sets[a]){D.sets[b]=D.sets[a];delete D.sets[a];save();}PL.histCache=null;};
 
 /* ───────── set logging + last-time (injected into the day view) ───────── */
 /* target follows your log: if what you logged beats the plan, the shown load becomes your number
@@ -5077,15 +5148,15 @@ function renderToday(root){
   root.innerHTML=`
    <div class="pl-gates">${gateCards()}</div>
    <div class="pl-grid3">
-     <div class="pl-stat"><b>${s.sessions}</b><span>session streak (days, Sundays skipped)</span></div>
+     <div class="pl-stat"><b style="color:${s.sessions>=5?'var(--nvg)':s.sessions>=2?'var(--amber)':'var(--alert)'}">${s.sessions}</b><span>session streak (days, Sundays skipped)</span></div>
      <div class="pl-stat"><b>${s.checks}</b><span>daily-check streak</span></div>
      <div class="pl-stat"><b>${s.minweeks}</b><span>minimum-week streak (1 pull + 1 CFT + 1 run)</span></div>
    </div>
    ${priorityCard(wnow)}
    <div class="pl-grid2">
     <div class="pl-card"><h4>Readiness today</h4>${r?`<div class="pl-ready s${r.status}"><b>${({G:'GREEN',Y:'YELLOW',R:'RED'})[r.status]}</b> ${RTXT[r.status]}</div>`:'<div class="mono pl-sm">Not checked in yet. Open the READY tab (20 seconds).</div>'}</div>
-    <div class="pl-card"><h4>Pull-ups vs ladder</h4><div class="pl-big2">${bp?bp.reps:'–'}<small> best strict on record</small></div><div class="mono pl-sm">Week ${wnow||'?'} target ${tgt}${bp?' · '+(bp.reps>=tgt?'ON PACE ✓':'BEHIND by '+(tgt-bp.reps)):''}. Hard requirement: 15 at the Feb screener (W24).</div></div>
-    <div class="pl-card"><h4>Last scored estimate</h4>${calc&&calc.pft!=null?`<div class="mono">PFT <b>${calc.pft}</b> (${classOf(calc.pft)})${calc.cft!=null?` · CFT <b>${calc.cft}</b> (${classOf(calc.cft)})`:''}</div><div class="mono pl-sm">From the Test Lab entries. Need 235 on both.</div>`:'<div class="mono pl-sm">Enter marks in TEST LAB or run a mock test.</div>'}${lastMock?`<div class="mono pl-sm">Last mock ${E(lastMock.d)}: PFT ${lastMock.pft}, CFT ${lastMock.cft}</div>`:''}</div>
+    <div class="pl-card"><h4>Pull-ups vs ladder</h4><div class="pl-big2" style="color:${bp?(bp.reps>=tgt?'var(--nvg)':bp.reps>=tgt-2?'var(--amber)':'var(--alert)'):'inherit'}">${bp?bp.reps:'–'}<small> best strict on record</small></div><div class="mono pl-sm">Week ${wnow||'?'} target ${tgt}${bp?' · '+(bp.reps>=tgt?'ON PACE ✓':'BEHIND by '+(tgt-bp.reps)):''}. Hard requirement: 15 at the Feb screener (W24).</div></div>
+    <div class="pl-card"><h4>Last scored estimate</h4>${calc&&calc.pft!=null?`<div class="mono">PFT <b style="color:${calc.pft>=235?'var(--nvg)':calc.pft>=200?'var(--amber)':'var(--alert)'}">${calc.pft}</b> (${classOf(calc.pft)})${calc.cft!=null?` · CFT <b style="color:${calc.cft>=235?'var(--nvg)':calc.cft>=200?'var(--amber)':'var(--alert)'}">${calc.cft}</b> (${classOf(calc.cft)})`:''}</div><div class="mono pl-sm">From the Test Lab entries. Need 235 on both.</div>`:'<div class="mono pl-sm">Enter marks in TEST LAB or run a mock test.</div>'}${lastMock?`<div class="mono pl-sm">Last mock ${E(lastMock.d)}: PFT ${lastMock.pft}, CFT ${lastMock.cft}</div>`:''}</div>
     <div class="pl-card"><h4>Flags</h4>${pr.length?pr.map(p=>`<div class="pl-flag">⚠ ${E(p.area)} pain ${E(p.lvl)}/10 on ${E(shortDate(p.d))} — load around it, get it looked at if it lingers.</div>`).join(''):'<div class="mono pl-sm">No pain flags in the last 7 days.</div>'}${ruckWarnings().slice(0,2).map(w=>`<div class="pl-flag">⚠ ${E(w)}</div>`).join('')}</div>
    </div>`;
 }
@@ -7732,5 +7803,138 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 })();
 
 </script>
+<!-- Dec 18: color by type, lift HIT/PARTIAL/MISS, phone layout, haptics. Same palette: red, green, amber, steel. -->
+<style id="dec18-css">
+.daycard{transition:transform .12s ease,border-color .15s ease,background .15s ease}
+.daycard.t-pull{border-left:4px solid var(--alert)}.daycard.t-pull .df{color:var(--alert)}
+.daycard.t-run{border-left:4px solid var(--nvg)}.daycard.t-run .df{color:var(--nvg)}
+.daycard.t-cft{border-left:4px solid var(--amber)}.daycard.t-cft .df{color:var(--amber)}
+.daycard.t-lift{border-left:4px solid var(--bone)}.daycard.t-lift .df{color:var(--bone)}
+.daycard.t-rest{border-left:4px solid var(--steel);opacity:.85}.daycard.t-rest .df{color:var(--steel)}
+.daycard.is-today{box-shadow:0 0 0 1px var(--amber) inset}
+.today-tag{position:absolute;top:6px;right:8px;font-family:'IBM Plex Mono',monospace;font-size:9px;letter-spacing:.12em;color:#08090A;background:var(--amber);padding:1px 5px}
+.extable tr.bh.s-pull td{color:var(--alert);border-left:4px solid var(--alert)}
+.extable tr.bh.s-run td{color:var(--nvg);border-left:4px solid var(--nvg)}
+.extable tr.bh.s-cft td{color:var(--amber);border-left:4px solid var(--amber)}
+.extable tr.bh.s-lift td,.extable tr.bh.s-core td{color:var(--bone);border-left:4px solid var(--bone)}
+.extable tr.bh.s-gen td{color:var(--steel);border-left:4px solid var(--line)}
+.extable tr[data-r].s-pull td.ex{box-shadow:inset 3px 0 0 var(--alert)}
+.extable tr[data-r].s-run td.ex{box-shadow:inset 3px 0 0 var(--nvg)}
+.extable tr[data-r].s-cft td.ex{box-shadow:inset 3px 0 0 var(--amber)}
+.extable tr[data-r].s-lift td.ex,.extable tr[data-r].s-core td.ex{box-shadow:inset 3px 0 0 var(--steel)}
+.ld-st{display:inline-block;margin-top:5px;font-family:'IBM Plex Mono',monospace;font-size:10px;letter-spacing:.1em;padding:2px 7px;border:1px solid currentColor}
+.ld-st.hit{color:var(--nvg)}.ld-st.part{color:var(--amber)}.ld-st.miss{color:var(--alert)}
+tr[data-r].st-hit td.act input{border-color:var(--nvg)}tr[data-r].st-part td.act input{border-color:var(--amber)}tr[data-r].st-miss td.act input{border-color:var(--alert)}
+.cd-wkpick{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}
+.cd-wkpick select{background:var(--pitch);border:1px solid var(--line);color:var(--bone);font-family:'IBM Plex Mono',monospace;font-size:16px;padding:9px 10px;min-height:44px}
+.cd-wkprev{font-size:11px;color:var(--steel);margin-top:6px}
+.btn,.pl-mini,.pl-setbtn,.cdopt,.daycard{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+.btn:active,.pl-mini:active,.pl-setbtn:active,.cdopt:active,.daycard:active{transform:scale(.97)}
+#dayview .dayview{animation:d18in .22s ease}
+@keyframes d18in{from{opacity:.4;transform:translateY(4px)}to{opacity:1;transform:none}}
+html{scroll-behavior:smooth}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
+@media (max-width:640px),(pointer:coarse){
+  .btn,.pl-mini,.pl-setbtn,.cdopt{min-height:44px}
+  .extable td.dn input[type=checkbox],.check-strip input[type=checkbox]{width:24px;height:24px}
+  .dv-note-strip{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;cursor:pointer;position:relative;padding-bottom:22px}
+  .dv-note-strip::after{content:'TAP FOR MORE';position:absolute;right:12px;bottom:4px;font-size:9px;color:var(--steel)}
+  .dv-note-strip.open{display:block;-webkit-line-clamp:unset}.dv-note-strip.open::after{content:'TAP TO HIDE'}
+  .check-strip{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+  .check-strip label{flex:0 0 auto;min-height:44px;display:flex;align-items:center;gap:8px}
+}
+@media (max-width:640px){
+  .extable,.extable tbody{display:block}
+  .extable tr:first-child th{display:none}
+  .extable tr.bh{display:block}.extable tr.bh td{display:block;padding:12px 10px 8px}
+  .extable tr[data-r]{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 44px;gap:4px 10px;padding:10px 8px;border-bottom:1px dashed var(--olive);align-items:start}
+  .extable tr[data-r] td{border:0;padding:0;white-space:normal}
+  .extable tr[data-r] td.ex{grid-column:1/3;grid-row:1;font-size:14px;padding-left:8px;cursor:pointer;line-height:1.3}
+  .extable tr[data-r] td.ex small{display:none}
+  .extable tr[data-r].note-open td.ex small{display:block}
+  .extable tr[data-r] td.dn{grid-column:3;grid-row:1;display:flex;align-items:flex-start;justify-content:center}
+  .extable tr[data-r] td.tgt{grid-column:1;grid-row:2;font-size:12px}
+  .extable tr[data-r] td.sug{grid-column:2;grid-row:2;font-size:12px;white-space:normal}
+  .extable tr[data-r] td.tgt::before{content:'TARGET ';font-size:9px;color:var(--dim);letter-spacing:.1em}
+  .extable tr[data-r] td.sug::before{content:'LOAD ';font-size:9px;color:var(--dim);letter-spacing:.1em}
+  .extable tr[data-r] td.act{grid-column:1/-1;grid-row:3;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+  .extable tr[data-r] td.act input{flex:1 1 140px;width:auto;font-size:16px;min-height:44px}
+  .extable tr[data-r] td.act>*:not(input){margin-top:0}
+  .extable tr.pl-sets{display:block}.extable tr.pl-sets td{display:block;padding:6px 0}
+  .pl-setwrap{position:static;width:auto}
+}
+</style>
+<script id="dec18-js">
+(function(){
+  /* haptics: Android vibrate; iOS 18 Safari ticks when a native switch toggles */
+  let sw=null;
+  function haptic(){
+    try{
+      if(matchMedia('(prefers-reduced-motion:reduce)').matches)return;
+      if(navigator.vibrate){navigator.vibrate(8);return;}
+      if(!sw){const l=document.createElement('label');l.setAttribute('aria-hidden','true');l.style.cssText='position:fixed;left:-9999px;top:0;opacity:0;pointer-events:none';
+        const i=document.createElement('input');i.type='checkbox';i.setAttribute('switch','');i.tabIndex=-1;l.appendChild(i);document.body.appendChild(l);sw=l;}
+      sw.click();
+    }catch(e){}
+  }
+  window.hlHaptic=haptic;
+  document.addEventListener('click',e=>{
+    if(sw&&sw.contains(e.target))return;
+    if(e.target.closest('button,.daycard,input[type=checkbox],select,.dv-note-strip'))haptic();
+  },true);
+
+  /* tap the strip to expand, tap an exercise name to show its note (phones) */
+  document.addEventListener('click',e=>{
+    const st=e.target.closest('.dv-note-strip');if(st){st.classList.toggle('open');return;}
+    if(matchMedia('(max-width:640px)').matches){const ex=e.target.closest('.extable tr[data-r] td.ex');if(ex&&!e.target.closest('button,input,a,.pl-last'))ex.parentElement.classList.toggle('note-open');}
+  });
+
+  /* lift status: HIT / PARTIAL / MISS against the green load */
+  const P=()=>window.PL||(typeof PL!=='undefined'?PL:null);
+  function loadOf(td){
+    if(!td)return null;const tn=[...td.childNodes].find(n=>n.nodeType===3&&n.textContent.trim());const t=tn?tn.textContent:'';
+    const par=/\((\d+(?:\.\d+)?)\s*lb\)/i.exec(t);if(par)return +par[1];
+    const lb=/^\s*(?:BW\s*\+\s*)?(\d+(?:\.\d+)?)\s*lb/i.exec(t);if(lb)return +lb[1];
+    const kg=/^\s*(\d+(?:\.\d+)?)\s*kg/i.exec(t);if(kg)return Math.round(+kg[1]*2.2046);
+    return null;
+  }
+  function logged(tr,idx){
+    try{const D=P()&&P().D?P().D():null;const k=curB+'|'+curW+'|'+curDay;const st=D&&D.sets&&D.sets[k]&&D.sets[k][idx];
+      if(st){const a=st.filter(s=>s&&s[1]!==''&&+s[1]>0).map(s=>[s[0]===''?null:+s[0],+s[1]]);if(a.length)return a;}}catch(e){}
+    const v=(tr.querySelector('td.act input')||{}).value||'';
+    const out=[];let m;const re=/(\d+(?:\.\d+)?)\s*[x×]\s*(\d+)/ig;while((m=re.exec(v)))out.push([+m[1],+m[2]]);
+    if(out.length)return out;
+    if(/^[\d,\s]+$/.test(v.trim())&&v.trim())return v.split(/[,\s]+/).filter(Boolean).map(n=>[null,+n]);
+    return [];
+  }
+  function mark(){
+    if(typeof curB!=='number')return;
+    document.querySelectorAll('#dayview .extable tr[data-r]').forEach(tr=>{
+      const idx=+tr.dataset.r;const tgt=/(\d+)\s*[x×]\s*(\d+)/i.exec((tr.querySelector('td.tgt')||{}).textContent||'');
+      let b=tr.querySelector('.ld-st');tr.classList.remove('st-hit','st-part','st-miss');
+      if(!tgt){if(b)b.remove();return;}
+      const sets=+tgt[1],lo=+tgt[2],load=loadOf(tr.querySelector('td.sug'));const L=logged(tr,idx).filter(s=>s[1]<=60);
+      if(!L.length){if(b)b.remove();return;}
+      let st;
+      if(load==null){const ok=L.filter(s=>s[1]>=lo).length;st=ok>=sets?'hit':ok?'part':'miss';}
+      else{const ok=L.filter(s=>s[0]!=null&&s[0]>=load&&s[1]>=lo).length;
+        const heavy=L.some(s=>s[0]!=null&&s[0]>=load),reps=L.filter(s=>s[1]>=lo).length>=sets;
+        st=ok>=sets?'hit':(heavy||reps)?'part':'miss';}
+      if(!b){b=document.createElement('span');b.className='ld-st';const a=tr.querySelector('td.act');if(a)a.appendChild(b);}
+      b.className='ld-st '+st;b.textContent=st==='hit'?'HIT':st==='part'?'PARTIAL':'MISS';
+      tr.classList.add('st-'+st);
+    });
+  }
+  let t=null;const soon=()=>{clearTimeout(t);t=setTimeout(mark,120);};
+  document.addEventListener('input',e=>{if(e.target.closest('#dayview'))soon();});
+  const start=()=>{const dv=document.getElementById('dayview');if(!dv)return;new MutationObserver(soon).observe(dv,{childList:true,subtree:true});soon();};
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start);else start();
+
+  /* open straight to today's workout once per visit */
+  setTimeout(()=>{try{if(sessionStorage.getItem('hl-today'))return;sessionStorage.setItem('hl-today','1');}catch(e){}
+    const p=P();if(p&&p.goToday&&p.progWeek&&p.progWeek()!=null)p.goToday();},1400);
+})();
+</script>
+
 </body>
 </html>
