@@ -1732,7 +1732,7 @@ function block1Rebuild(w){
 
       {h:'BLOCK 2 — CHEST + TRICEPS'},
       {e:'Barbell Bench Press',t:gate?'2x8':'4x8',s:up(95,5,w)+'lb (45lb bar + '+(up(95,5,w)-45)/2+'lb each side)',note:'size goal. You benched 95lb on Sep 23 and called it very heavy. +5lb per week (2.5lb plate each side).'+' Weekly rule: all sets clean = the weight goes up next week. Miss a set = hold it, never drop.'},
-      {e:'Incline DB or Machine Press',t:gate?'1x8':'3x10',s:up(50,5,w)+'lb',note:'upper chest, second angle. Write the weight every time. +5lb per week.'+' Weekly rule: all sets clean = the weight goes up next week. Miss a set = hold it, never drop.'},
+      {e:'Incline Chest Press (DB or Machine)',t:gate?'1x8':'3x10',s:up(50,5,w)+'lb',note:'upper chest, second angle. HOW: bench tilted back 30 to 45 degrees. Press up and a little forward over your upper chest. This is a chest lift, not an overhead shoulder press. Write the weight every time. +5lb per week.'+' Weekly rule: all sets clean = the weight goes up next week. Miss a set = hold it, never drop.'},
       {e:'Dips',t:gate?'1x5':'4x'+Math.min(10,w-1),s:'BW',note:'also helps MANUF push-ups. 4x10 was too much (you hit 4 on the last set). Now: 4 sets of the listed reps, +1 rep per week until 4x10. Dip belt only after 4x12'},
       w>=7?{e:'Incline Overhead Skull Crushers',t:gate?'1x10':'3x10-12',s:up(30,2.5,w)+'lb total (EZ bar + plates)',note:'NEW. Long head of the triceps, the biggest part of the arm, trained under stretch. 30-45 degree bench, lower the bar to just behind your head, upper arms stay still, 2s lowering. Add 2.5lb per week once all 3 sets hit 12 clean, hold if not. Elbow tendon pain: stop and switch to a neutral-grip DB or rope overhead extension'}
       :{e:'Cable Tricep Pushdown',t:gate?'1x12':'3x12',s:'40lb',note:'2nd tricep exercise this block. You did 42.5lb on Sep 23. +2.5-5lb once clean for 2 sessions'},
@@ -2016,7 +2016,7 @@ function block2Rebuild(w){
       {e:'Ammo Can Overhead Hold',t:'3x20s',s:'30lb',note:'lockout endurance'},
       {h:'BLOCK 2: CHEST + TRICEPS'},
       {e:'Barbell Bench Press',t:lighten?'3x8':'4x8',s:b2up(115,5,i,2)+'lb',note:'+5lb every 2 weeks.'+B2RULE},
-      {e:'Incline DB or Machine Press',t:'3x10',s:b2up(65,5,i,2)+'lb',note:'upper chest.'+B2RULE},
+      {e:'Incline Chest Press (DB or Machine)',t:'3x10',s:b2up(65,5,i,2)+'lb',note:'upper chest. HOW: bench tilted back 30 to 45 degrees. Press up and a little forward over your upper chest. This is a chest lift, not an overhead shoulder press.'+B2RULE},
       {e:'Dips',t:'4x'+(W<=16?10:12),s:'BW',note:'helps the press-out on the ammo cans and the MANUF push-ups'},
       {e:'Incline Overhead Skull Crushers',t:'3x10-12',s:b2up(37.5,2.5,i,2)+'lb total',note:'long head of the triceps. Elbow pain = switch to rope overhead extension.'+B2RULE},
       {e:'Cable Chest Fly',t:'3x12',s:b2up(25,2.5,i,3)+'lb',note:''+B2RULE},
@@ -6786,7 +6786,7 @@ const ALTS=[
  [/weighted sit-?up/i,[[GF,'Weighted sit-up, plate on chest','the plan'],[GM,'Ab crunch machine','log the stack number'],[GC,'Cable crunch, kneeling rope','log the stack number'],[GF,'Decline bench weighted sit-up','harder angle']]],
  [/farmer carry/i,[[GF,'Farmer carry, DBs','the plan'],[GF,'Trap bar carry','heavier'],[GF,'Kettlebell farmer carry','thicker handle feel'],[GF,'Suitcase carry, one side','core anti-lean']]],
  [/barbell bench/i,[[GF,'Barbell bench press','the plan'],[GF,'DB bench press','log per hand, roughly 80% of bar total split'],[GM,'Smith machine bench','log plates only, bar weight varies by gym'],[GM,'Plate-loaded chest press (Hammer Strength style)','log total plates'],[GM,'Selectorized chest press machine','log the stack number']]],
- [/incline (db|machine)|incline db or machine/i,[[GF,'Incline DB press','the plan, log per hand'],[GM,'Plate-loaded incline press (Hammer Strength style)','log total plates'],[GM,'Selectorized incline chest press','log the stack number'],[GM,'Smith machine incline press','log plates only'],[GF,'Incline barbell press','log total weight']]],
+ [/incline chest press|incline (db|machine)|incline db or machine/i,[[GF,'Incline DB press','dumbbells on a bench tilted 30 to 45 degrees. Press up over your upper chest. Log one dumbbell'],[GM,'Plate-loaded incline press (Hammer Strength style)','machine you load with plates. Press forward and up. Log total plates'],[GM,'Selectorized incline chest press','machine with a pin and weight stack. Handles start at upper chest. Press forward and up. Log the stack number'],[GM,'Smith machine incline press','bar on rails, bench tilted 30 to 45 degrees. Log plates only'],[GF,'Incline barbell press','barbell on an incline bench. Log total weight']]],
  [/^dips$|\bdips\b/i,[[GB,'Parallel bar dips','the plan'],[GM,'Assisted dip machine','log the assist number, lower = harder'],[GM,'Seated dip machine','log the stack number'],[GB,'Bench dips, feet raised','easier option']]],
  [/skull crusher/i,[[GF,'Incline EZ bar skull crusher','the plan'],[GF,'Incline DB skull crusher','neutral grip, easier on elbows'],[GC,'Cable overhead extension, rope','constant tension on the long head'],[GM,'Overhead triceps extension machine','log the stack number']]],
  [/tricep pushdown|pushdown/i,[[GC,'Cable pushdown, straight bar','the plan'],[GC,'Cable pushdown, rope','more lateral head'],[GC,'Single-arm reverse-grip pushdown','medial head'],[GM,'Triceps press machine (dip style)','log the stack number']]],
@@ -6798,8 +6798,9 @@ const ALTS=[
  [/calf raise/i,[[GM,'Standing calf raise machine','the plan'],[GM,'Seated calf raise machine','soleus, log plates'],[GM,'Calf press on leg press','log plates'],[GF,'Single-leg DB calf raise on a step','log per hand']]],
  [/hanging leg raise|leg raise/i,[[GB,'Hanging leg raise','the plan'],[M,"Captain's chair leg raise",'easier on grip'],[GB,'Lying leg raise','easiest version'],[GC,'Cable crunch','add load']]],
 ];
+function altMig(){if(D&&D.alt&&D.alt['Incline DB or Machine Press']&&!D.alt['Incline Chest Press (DB or Machine)']){D.alt['Incline Chest Press (DB or Machine)']=D.alt['Incline DB or Machine Press'];}}
 function altsFor(label){const n=String(label||'');const hit=ALTS.find(([re])=>re.test(n));return hit?hit[1]:null;}
-function altGet(key,idx,label){D.altDay=D.altDay||{};D.alt=D.alt||{};const L=altsFor(label);if(!L)return null;const v=(D.altDay[key]||{})[idx]||D.alt[label];return L.find(a=>a[1]===v)?v:L[0][1];}
+function altGet(key,idx,label){D.altDay=D.altDay||{};D.alt=D.alt||{};altMig();const L=altsFor(label);if(!L)return null;const v=(D.altDay[key]||{})[idx]||D.alt[label];return L.find(a=>a[1]===v)?v:L[0][1];}
 function altSet(key,idx,label,v){D.altDay=D.altDay||{};D.alt=D.alt||{};(D.altDay[key]=D.altDay[key]||{})[idx]=v;D.alt[label]=v;save();}
 PL.altGet=altGet;PL.altsFor=altsFor;
 function altUI(tr,idx,label,key){
@@ -6811,9 +6812,12 @@ function altUI(tr,idx,label,key){
     box.innerHTML=`<span class="mono">SWAP</span>
       <button type="button" class="pl-eqb${isPlan?' on':''}" data-alt="${E(L[0][1])}">AS PLANNED</button>
       <select class="pl-eqs" aria-label="Machine or alternative">${groups.map(g=>`<optgroup label="${E(g)}">${L.filter(x=>x[0]===g).map(x=>`<option value="${E(x[1])}"${x[1]===c?' selected':''}>${E(x[1])}</option>`).join('')}</optgroup>`).join('')}</select>
-      <div class="pl-eqn${isPlan?'':' swapped'}"><b>${E(a[1])}</b><em>${E(a[0])} · ${E(a[2])}</em>${isPlan?'':'<em>Swapped: weights are not comparable to the planned lift. Start light and log the real number.</em>'}</div>`;};
+      <button type="button" class="pl-eqtog" aria-expanded="false">CHANGE MACHINE</button>
+      <div class="pl-eqlist">${groups.map(g=>`<div class="pl-eqg">${E(g)}</div>`+L.filter(x=>x[0]===g).map(x=>`<button type="button" class="pl-eqo${x[1]===c?' on':''}" data-alt="${E(x[1])}"><b>${E(x[1])}</b><em>${E(x[2])}</em></button>`).join('')).join('')}</div>
+      <div class="pl-eqn${isPlan?'':' swapped'}"><b>${E(a[1])}</b><em>${E(a[0])} · ${E(a[2])}</em>${isPlan?'':'<em>Swapped: this uses different numbers than the plan. Start light, find a weight you can do for the target reps, and log that number.</em>'}</div>`;};
   draw();
-  box.addEventListener('click',e=>{const b=e.target.closest('[data-alt]');if(!b)return;e.preventDefault();altSet(key,idx,label,b.dataset.alt);draw();});
+  box.addEventListener('click',e=>{const tg=e.target.closest('.pl-eqtog');if(tg){e.preventDefault();const o=box.classList.toggle('open');tg.setAttribute('aria-expanded',o);tg.textContent=o?'CLOSE':'CHANGE MACHINE';return;}
+    const b=e.target.closest('[data-alt]');if(!b)return;e.preventDefault();const was=box.classList.contains('open');box.classList.remove('open');altSet(key,idx,label,b.dataset.alt);draw();if(was)toast('Swapped to '+b.dataset.alt);});
   box.addEventListener('change',e=>{if(!e.target.classList.contains('pl-eqs'))return;altSet(key,idx,label,e.target.value);draw();toast('Swapped to '+e.target.value);});
   host.appendChild(box);
 }
@@ -7873,8 +7877,10 @@ html{scroll-behavior:smooth}
   window.hlHaptic=haptic;
   document.addEventListener('click',e=>{
     if(sw&&sw.contains(e.target))return;
-    if(e.target.closest('button,.daycard,input[type=checkbox],select,.dv-note-strip'))haptic();
+    if(e.target.closest('select'))return;
+    if(e.target.closest('button,.daycard,input[type=checkbox],.dv-note-strip'))haptic();
   },true);
+  document.addEventListener('change',e=>{if(e.target.matches&&e.target.matches('select'))haptic();},true);
 
   /* tap the strip to expand, tap an exercise name to show its note (phones) */
   document.addEventListener('click',e=>{
@@ -8009,5 +8015,30 @@ body.fx-off #daygrid .daycard.on,body.fx-off #blksel button.on,body.fx-off #wkse
 })();
 </script>
 
+
+<style id="dec23-swap-css">
+/* Dec 23: machine swap. Phones get a tap list instead of the dropdown. */
+.pl-eqtog,.pl-eqlist{display:none}
+@media (max-width:640px){
+  #dayview .pl-eq{flex-wrap:wrap;width:100%;max-width:100%}
+  #dayview .pl-eqs{display:none}
+  #dayview .pl-eqtog{display:inline-block;background:transparent;border:1px solid var(--line);color:var(--bone);font:600 12px 'IBM Plex Mono',monospace;letter-spacing:.06em;padding:0 12px;min-height:44px;cursor:pointer;-webkit-tap-highlight-color:transparent}
+  #dayview .pl-eq.open .pl-eqtog{border-color:var(--tan);color:var(--tan)}
+  #dayview .pl-eq.open .pl-eqlist{display:flex;flex-direction:column;gap:6px;flex-basis:100%;margin-top:4px}
+  .pl-eqg{font:600 10px 'IBM Plex Mono',monospace;letter-spacing:.1em;color:var(--steel);text-transform:uppercase;margin-top:4px}
+  .pl-eqo{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;width:100%;min-height:44px;padding:8px 10px;background:var(--pitch);border:1px solid var(--line);color:var(--bone);cursor:pointer;-webkit-tap-highlight-color:transparent}
+  .pl-eqo b{font-size:13px;font-weight:600}
+  .pl-eqo em{font-style:normal;font-size:11px;color:var(--steel);font-family:'IBM Plex Mono',monospace;line-height:1.35}
+  .pl-eqo.on{border-color:var(--tan);box-shadow:inset 3px 0 0 var(--tan)}
+  .pl-eqo.on b{color:var(--tan)}
+  #dayview .extable tr[data-r]:has(.pl-eq.open) td.sug{grid-column:1/-1;grid-row:3}
+  #dayview .extable tr[data-r]:has(.pl-eq.open) td.act{grid-row:4}
+  .pl-eqo b,.pl-eqo em{text-transform:none;letter-spacing:0}
+  .pl-eqo b{font-family:'IBM Plex Mono',monospace;font-size:13.5px}
+  .pl-eqo em{font-size:12px}
+  .pl-eqo:active,.pl-eqtog:active{transform:scale(.97)}
+  body.fx-off .pl-eqo:active,body.fx-off .pl-eqtog:active{transform:none}
+}
+</style>
 </body>
 </html>
