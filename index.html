@@ -1849,11 +1849,11 @@ const B2R={
   ammo:[82,0,85,70,0,75,78,80,83,0,87,0], // 0 = the test day carries the ammo max that week
   ammoEmom:[0,0,0,'6 min x 18','6 min x 20','6 min x 20','7 min x 21','7 min x 22','8 min x 22','8 min x 23','5 min x 22',0],
   mtcGoal:{2:'baseline',5:'3:20',8:'3:08'},
-  ints:['5x800m @ 3:40 (sea level)','6x400m @ 1:40 in boots','none (MTC trial)','6x440yd @ 1:45 in boots','6x220yd @ 0:50 in boots','none (MTC trial)','6x440yd @ 1:38 in boots','4x660yd @ 2:25 in boots','none (MTC trial)','6x220yd @ 0:46 in boots','4x440yd @ 1:30 in boots','3x200m relaxed'],
-  tempo:['3 mi @ 8:00/mi','3 mi @ 7:55/mi','3.5 mi @ 7:50/mi','3 mi @ 7:55/mi','3.5 mi @ 7:45/mi','3 mi @ 7:45/mi','none','none','none','4 mi @ 7:35/mi','2.5 mi @ 7:40/mi','none'],
-  longRun:[0,4,0,5,0,4,0,5,0,6,0,0],
-  ruckSat:[[5,40,'14:15'],0,[5,40,'14:00'],0,[6,40,'14:00'],0,[4,40,'14:00'],0,[6,45,'13:45'],0,[4,40,'14:00'],0],
-  ruckWed:[0,0,0,[3,40,'14:00'],0,[3,40,'14:15'],0,[4,40,'13:45'],0,0,0,0],
+  ints:['5x800m @ 3:40 (sea level)','6x400m @ 1:40 in boots','none (MTC trial)','6x440yd @ 1:45 in running shoes','6x220yd @ 0:50 in running shoes','none (MTC trial)','6x440yd @ 1:38 in boots','4x660yd @ 2:25 in boots','none (MTC trial)','6x220yd @ 0:46 in boots','4x440yd @ 1:30 in boots','3x200m relaxed'],
+  tempo:['3 mi @ 8:00/mi','3 mi @ 7:55/mi','3.5 mi @ 7:50/mi','5 x 0.5 mi @ 7:55/mi pace, 2 min walk between','5 x 0.5 mi @ 7:45/mi pace, 2 min walk between','3 mi @ 7:45/mi','none','none','none','4 mi @ 7:35/mi','2.5 mi @ 7:40/mi','none'],
+  longRun:[0,4,0,5,3,4,0,5,0,6,0,0],
+  ruckSat:[[5,40,'14:15'],0,[5,40,'14:00'],0,0,0,[4,40,'14:00'],0,[6,45,'13:45'],0,[4,40,'14:00'],0],
+  ruckWed:[0,0,0,[2,35,'15:00'],0,[3,40,'14:15'],0,[4,40,'13:45'],0,0,0,0],
   squatKg:[85,87.5,90,92.5,95,92.5,97.5,100,102.5,105,90,0],
   rdlKg:[85,87.5,90,92.5,95,92.5,97.5,100,102.5,105,90,0],
   manuf:['2:50','2:48','2:46','test','2:48','2:46','2:44','2:42','2:40','2:38','2:37','screener'],
@@ -1862,6 +1862,15 @@ const B2R={
 function b2n(i){return i<=4?i:i===5?4:Math.min(8,i-1);}
 function b2up(base,step,i,every){const n=b2n(i);let v=base+step*Math.floor(n/(every||1));if(i===10)v=Math.round(v*0.9/2.5)*2.5;if(i===11)v=Math.round(v*0.7/2.5)*2.5;return v;}
 const B2RULE=' Weekly rule: all sets clean = the weight goes up next week. Miss a set = hold it, never drop.';
+function b2Shin(i){ // Dec 25: calf and shin armor, 10 min. Loads go up at W18 and W21
+  const L=i>=8?2:i>=5?1:0;
+  return [{h:'SHIN + CALF ARMOR (10 min)'},
+    {e:'Tibialis Raises',t:['3x20','3x25','3x25'][L],s:['BW, back to a wall','BW, back to a wall','band or light plate on toes'][L],note:'stand with your back on a wall, heels about a foot out. Lift your toes as high as they go, 1 s pause, lower slow. This is the front of the shin, the muscle that gives out first on your runs'},
+    {e:'Straight-Knee Calf Raises',t:'3x15',s:['BW on a step','25lb DB, on a step','35lb DB, on a step'][L],note:'heels below the step at the bottom. 2 s up, 3 s down. Upper calf'},
+    {e:'Bent-Knee Calf Raises',t:'3x20',s:['45lb on your knees, seated','70lb on your knees, seated','90lb on your knees, seated'][L],note:'seated calf machine, or sit on a bench with a plate or DBs on your knees. Lower calf (soleus), the muscle that takes the most load when you run'},
+    {e:'Single-Leg Calf Raises',t:['2x10 each','2x12 each','2x15 each'][L],s:['BW, on a step','15lb DB, on a step','25lb DB, on a step'][L],note:'one leg at a time, full range. Hold a rail for balance only'},
+    {e:'Single-Leg Balance',t:'2x30s each',s:L?'eyes closed':'eyes open',note:'ankle control for landings. Close your eyes once it is easy'}];
+}
 function b2Daily(i,light){
   return [
     {h:'DAILY MINIMUMS (Block 2: only what the screener tests)'},
@@ -1883,7 +1892,7 @@ function b2Mtc(i){return {id:'tue',name:'Tuesday',focus:'CFT: MTC 880yd TIME TRI
     {h:'Cooldown 2'},{e:'Cooldown 2 (see Warmup/Cooldown tab)',t:'15 min',s:'-',note:''}]};}
 function b2CftSim(i,w){return {id:'wed',name:'Wednesday',focus:'CFT: FULL SIM (MTC, Ammo Can, MANUF)',
   metrics:[['880yd MTC time','m:ss (goal 3:00)'],['Ammo can reps, 2 min','# (goal 88)'],['MANUF time','m:ss (goal 2:40)'],['Total session time incl. transitions','m:ss']],
-  strip:'THE FULL CFT, ONE SESSION, test-day spacing. 1st Class is 235+. '+(w===5?'Targets this sim: MTC 3:25, ammo cans 72, MANUF 2:48.':w===10?'Targets this sim: MTC 3:04, ammo cans 85, MANUF 2:40.':'Plan targets (altitude tables): MTC 3:00, ammo cans 88, MANUF 2:40 = about 241.')+' Latest numbers: MTC 3:44 and ammo cans about 65 (Dec 8), MANUF 2:50 (September). This number is the real CFT standing, so run it even if the week went badly.',
+  strip:'THE FULL CFT, ONE SESSION, test-day spacing. 1st Class is 235+. '+(w===5?'SHIN REBUILD WEEK: if your shins are still sore, run the MTC in running shoes and write that down. Targets this sim: MTC 3:25, ammo cans 72, MANUF 2:48.':w===10?'Targets this sim: MTC 3:04, ammo cans 85, MANUF 2:40.':'Plan targets (altitude tables): MTC 3:00, ammo cans 88, MANUF 2:40 = about 241.')+' Latest numbers: MTC 3:44 (Dec 8), ammo cans 60 (Dec 23), MANUF 2:50 (September). This number is the real CFT standing, so run it even if the week went badly.',
   blocks:[...b2TestPre(i),{h:'PM SESSION (boots on)'},{h:'Warmup 2'},{e:'Warmup 2 (see Warmup/Cooldown tab), in boots',t:'15 min',s:'-',note:'covers all three events'},
     {h:'EVENT 1: MOVEMENT TO CONTACT'},{e:'880yd MTC',t:'1 x max',s:'boots, goal 3:00',note:'start the clock'},{e:'Transition',t:'3 min',s:'water only',note:'real CFT spacing'},
     {h:'EVENT 2: AMMO CAN LIFTS'},{e:'Ammo Can 2-min Max',t:'1 x 2 min',s:'30lb, goal 88',note:'22 every 30 s. Steady beats a fast start that dies at 60 s'},{e:'Transition',t:'3 min',s:'water only',note:''},
@@ -1915,7 +1924,7 @@ function b2ManufTest(i){return {id:'sat',name:'Saturday',focus:'CFT: MANUF TEST 
   strip:'Dedicated MANUF test, fresh, first thing. No MANUF time since September (2:50), so this is the new baseline. Goal 2:48 or faster today, 2:40 at the screener. Then an easy run.',
   blocks:[...b2TestPre(i),{h:'Warmup 3'},{e:'Warmup 3 (see Warmup/Cooldown tab)',t:'12 min',s:'-',note:''},
     {h:'TEST'},{e:'MANUF',t:'300yd course, 1 x max',s:'goal 2:40',note:'full course: sprint, crawls, drag, carries, push-ups, throw'},
-    {h:'AEROBIC'},{e:'Easy Run',t:'3 mi',s:'Zone 2',note:'conversational'},
+    {h:'AEROBIC'},(i===3||i===4)?{e:'Easy Run-Walk',t:'3 mi',s:'4 min run / 1 min walk',note:'SHIN REBUILD: running shoes, flat ground, short quick steps. Planned walks are part of the plan'}:{e:'Easy Run',t:'3 mi',s:'Zone 2',note:'conversational'},
     {h:'Cooldown 3'},{e:'Cooldown 3 (see Warmup/Cooldown tab)',t:'15 min',s:'-',note:''}]};}
 function b2Screener(){return {id:'sat',name:'Saturday',focus:'SCREENER OR MOCK SCREENER: PFT + CFT',
   metrics:[['Pull-ups','reps'],['Plank','m:ss'],['3-mile','m:ss'],['PFT score','#'],['MTC','m:ss'],['Ammo can','reps'],['MANUF','m:ss'],['CFT score','#']],
@@ -1987,7 +1996,7 @@ function block2Rebuild(w){
       {e:'Warmup 2 (see Warmup/Cooldown tab)',t:'15 min',s:'-',note:'strides and buildups included'},
       {e:'A-skip / B-skip / High knees / Butt kicks',t:'2x20m each',s:'-',note:''},
       {h:'BLOCK 2: INTERVALS'},
-      /yd/.test(B2R.ints[i])?{e:'MTC Repeats (boots)',t:B2R.ints[i].split(' @ ')[0],s:B2R.ints[i].split(' @ ')[1]||'',note:'walk 2x the rep time between reps. MTC goal pace is 1:28 per 440yd. Same boots as the test. If a rep is 5 s slow, stop the set'}:{e:/400m/.test(B2R.ints[i])?'400m Repeats':/200m/.test(B2R.ints[i])?'200m Strides':'800m Repeats',t:B2R.ints[i].split(' @ ')[0],s:B2R.ints[i].split(' @ ')[1]||'relaxed',note:/400m/.test(B2R.ints[i])?'90 s walk between reps. MTC is 880 yards flat out: this is that speed in boots':'2:30 walk/jog between reps. Even splits. If you slow by more than 5 s, stop the set'},
+      /yd/.test(B2R.ints[i])?{e:/boots/.test(B2R.ints[i])?'MTC Repeats (boots)':'MTC Repeats (running shoes)',t:B2R.ints[i].split(' @ ')[0],s:B2R.ints[i].split(' @ ')[1]||'',note:/boots/.test(B2R.ints[i])?'walk 2x the rep time between reps. MTC goal pace is 1:28 per 440yd. Same boots as the test. If a rep is 5 s slow, stop the set':'SHIN REBUILD: running shoes, flat ground, no boots. Walk 2 min between reps. Shin pain over 3 out of 10 = stop the set and walk. MTC goal pace is 1:28 per 440yd'}:{e:/400m/.test(B2R.ints[i])?'400m Repeats':/200m/.test(B2R.ints[i])?'200m Strides':'800m Repeats',t:B2R.ints[i].split(' @ ')[0],s:B2R.ints[i].split(' @ ')[1]||'relaxed',note:/400m/.test(B2R.ints[i])?'90 s walk between reps. MTC is 880 yards flat out: this is that speed in boots':'2:30 walk/jog between reps. Even splits. If you slow by more than 5 s, stop the set'},
       ...(taper?[]:[{e:'Strides',t:'4x100m',s:'relaxed speed',note:'closes the speed work'}]),
       {h:'Cooldown 2'},
       {e:'Cooldown 2 (see Warmup/Cooldown tab)',t:'15 min',s:'-',note:''},
@@ -2074,7 +2083,7 @@ function block2Rebuild(w){
       {h:'Warmup 2'},
       {e:'Warmup 2 (see Warmup/Cooldown tab)',t:'12 min',s:'-',note:''},
       {h:'BLOCK 1: TEMPO'},
-      {e:'Tempo Run',t:B2R.tempo[i].split(' @ ')[0],s:B2R.tempo[i].split(' @ ')[1]||'',note:'comfortably hard, even pace, no stops. If you have to stop, you started too fast'},
+      /walk/.test(B2R.tempo[i])?{e:'Tempo Intervals',t:B2R.tempo[i].split(' @ ')[0],s:B2R.tempo[i].split(' @ ')[1]||'',note:'SHIN REBUILD: same tempo pace, broken into half miles with a 2 min walk between. Running shoes, flat ground. Shin pain over 3 out of 10 = walk the rest and log it'}:{e:'Tempo Run',t:B2R.tempo[i].split(' @ ')[0],s:B2R.tempo[i].split(' @ ')[1]||'',note:'comfortably hard, even pace, no stops. If you have to stop, you started too fast'},
       {h:'BLOCK 2: PULL DENSITY + AMMO'},
       {e:'Pull-up EMOM',t:'10 min',s:B2R.emom[i]+' full reps each minute',note:'if reps fail before minute 8, drop 1 rep next week'},
       {e:'Ammo Can Lifts',t:'3 x 1 min',s:'30lb',note:'1 min rest. Log total reps'},
@@ -2095,7 +2104,7 @@ function block2Rebuild(w){
       {e:'Warmup 3 (see Warmup/Cooldown tab)',t:'12 min',s:'-',note:''},
       {h:'BLOCK 1: AEROBIC BASE'},
       rs?{e:'Ruck',t:rs[0]+' mi',s:rs[1]+'lb @ '+rs[2]+'/mi',note:ruckRx(rs[0],rs[1],rs[2])}
-        :{e:'Easy Run',t:lr+' mi',s:'Zone 2',note:'conversational. This is the run base under the 3-mile'},
+        :{e:(i===3||i===4)?'Easy Run-Walk':'Easy Run',t:lr+' mi',s:(i===3||i===4)?'4 min run / 1 min walk':'Zone 2',note:(i===3||i===4)?'SHIN REBUILD: planned walks are part of the plan. Running shoes, soft or flat ground, short quick steps':'conversational. This is the run base under the 3-mile'},
       {h:'BLOCK 2: MANUF PRACTICE'},
       {e:'MANUF Circuit',t:lighten?'2 rounds':'3 rounds',s:'sprint, crawls, drag, fireman carry, ammo can carry, push-ups, throw',note:'full rest between rounds. Log the fastest round. Target '+B2R.manuf[i]},
       {h:'BLOCK 3: FINISHER'},
@@ -2177,6 +2186,17 @@ function block2Rebuild(w){
         {e:'Backpack Suitcase Carry',t:'3x50m each hand',s:'30lb pack',note:'grip'},
         {e:'Core Circuit',t:'2 rounds',s:'plank + side plank + hollow hold, 30s each',note:''},
         {h:'Cooldown 3'},{e:'Cooldown 3 (see Warmup/Cooldown tab)',t:'15 min',s:'-',note:''}]};
+  }
+  // Dec 25: calves and shins are the weak link on runs. Armor block Mon, Tue, Fri, Sat from W16. W16-W17 runs are rebuilt (no boot running).
+  if(i>=3&&i<=10){
+    const arm=b2Shin(i);
+    [mon,tue,fri,sat].forEach(d=>{const b=d.blocks;let k=-1;for(let j=b.length-1;j>=0;j--){if(b[j].h&&/^Cooldown/.test(b[j].h)){k=j;break;}}
+      if(k<0)b.push(...arm);else b.splice(k,0,...arm);});
+  }
+  if(i===3||i===4){
+    const SR='SHIN REBUILD (W16 and W17): no boot running, running shoes on flat ground, short quick steps. Shin pain over 3 out of 10 = walk. Calf and shin armor block 4 days a week. ';
+    [tue,fri,sat].forEach(d=>{d.strip=SR+(d.strip||'');});
+    if(wed.blocks.some(b=>b.e==='Ruck'))wed.strip=SR+'Ruck is cut to 2 miles this week, walking only. '+(wed.strip||'');
   }
   const out=[mon,tue,wed,thu,fri,sat,sun];
   out.b2r=true;
