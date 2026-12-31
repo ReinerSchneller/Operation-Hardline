@@ -4288,7 +4288,18 @@ function enhanceDay(){
       d.title='What you logged last time';
       (sugCell||exCell).appendChild(d);
     }
-    if(tgt&&tgt.sets>=1&&tgt.sets<=12&&!/run|jog|mile|plank|hang|walk|ruck|swim|stretch|mobility/i.test(name)){
+    const lapN=lapCount(name,tgtTxt);
+    if(lapN){
+      D.laps=D.laps||{};
+      const btn=document.createElement('button');btn.type='button';btn.className='pl-setbtn pl-lapbtn';
+      const have=(D.laps[key]||{})[idx]&&D.laps[key][idx].some(x=>x);
+      btn.textContent=have?'LAPS ✓':'LAPS';
+      const sTxt=sugCell?([...sugCell.childNodes].filter(n=>n.nodeType===3).map(n=>n.textContent).join(' ')||sugCell.textContent):'';
+      btn.addEventListener('click',()=>toggleLaps(tr,idx,name,lapN,lapTarget(tgtTxt,sTxt),key,btn));
+      actCell.appendChild(btn);
+      if(have)toggleLaps(tr,idx,name,lapN,lapTarget(tgtTxt,sTxt),key,btn);
+    }
+    else if(tgt&&tgt.sets>=1&&tgt.sets<=12&&!/run|jog|mile|plank|hang|walk|ruck|swim|stretch|mobility|a-skip|high knees|butt kick/i.test(name)){
       const btn=document.createElement('button');btn.type='button';btn.className='pl-setbtn';
       const have=store[idx]&&store[idx].some(s=>s&&(s[0]!==''||s[1]!==''));
       btn.textContent=have?'SETS ✓':'SETS';
@@ -4302,6 +4313,101 @@ function enhanceDay(){
   try{if(PL.sessBar)PL.sessBar(dv,tbl,key);}catch(e){console.warn('PL sessBar',e);}
   try{if(PL.rowTools)PL.rowTools(dv,tbl,key);}catch(e){console.warn('PL rowTools',e);}
   try{if(PL.procRows)PL.procRows(dv);}catch(e){console.warn('PL procRows',e);}
+}
+/* Dec 30: LAPS for run speed rows (repeats, strides, tempo intervals). One time per lap, like SETS */
+function lapCount(name,t){
+  if(!/repeat|stride|interval|800m|400m|200m|440|220|660/i.test(name+' '+(t||'')))return 0;
+  if(/ruck|walk only/i.test(name))return 0;
+  const m=/(\d+)\s*[x×]/i.exec(t||'');const n=m?+m[1]:0;
+  return n>=2&&n<=16?n:0;
+}
+function lapSec(v){
+  v=String(v||'').trim();if(!v)return null;
+  let m=/^(\d+):(\d{1,2})(?:\.(\d))?$/.exec(v);if(m)return +m[1]*60+ +m[2]+(m[3]?+m[3]/10:0);
+  m=/^(\d+)$/.exec(v);if(m){const d=m[1];if(d.length<=2)return +d;return +d.slice(0,-2)*60+ +d.slice(-2);}
+  return null;
+}
+function lapFmt(x){if(x==null)return '';const r=Math.round(x);return Math.floor(r/60)+':'+String(r%60).padStart(2,'0');}
+function lapTarget(t,s){
+  const m=/(\d+):(\d\d)/.exec(s||'');if(!m)return null;
+  let sec=+m[1]*60+ +m[2];
+  const d=/[x×]\s*(\d*\.?\d+)\s*mi/i.exec(t||'');
+  if(/\/mi/.test(s||'')&&d)sec=sec*+d[1];
+  return sec;
+}
+function lapsFromAct(txt,n){
+  const out=[];let m;const re=/(\d+:\d\d)/g;
+  const clean=String(txt||'').replace(/\b\d+\)\s*/g,' ');
+  while((m=re.exec(clean))&&out.length<n)out.push(m[1]);
+  return out;
+}
+function toggleLaps(tr,idx,name,n,tsec,key,btn){
+  const nxt=tr.nextElementSibling;
+  if(nxt&&nxt.classList.contains('pl-sets')){nxt.remove();return;}
+  D.laps=D.laps||{};
+  const act=$q('input[data-a="'+idx+'"]',tr);
+  let cur=(D.laps[key]||{})[idx]||[];
+  if(!cur.some(x=>x)&&act&&act.value)cur=lapsFromAct(act.value,n);
+  const row=document.createElement('tr');row.className='pl-sets pl-lapsrow';
+  const td=document.createElement('td');td.colSpan=5;
+  const ph=tsec?lapFmt(tsec):'m:ss';
+  let h='<div class="pl-setwrap"><div class="pl-setgrid pl-lapgrid">';
+  for(let i=0;i<n;i++){
+    h+=`<div class="pl-lap"><span>L${i+1}</span><input type="text" inputmode="decimal" autocomplete="off" data-l="${i}" value="${E(cur[i]||'')}" placeholder="${ph}"><i class="pl-lapd"></i></div>`;
+  }
+  h+=`</div><div class="pl-lapsum mono"></div>
+    <div class="pl-lapsw"><button type="button" class="pl-mini pl-lapgo">START LAP</button><b class="pl-lapclock mono">0:00</b></div>
+    <div class="pl-setfoot"><span class="mono">${E(name)} · one time per lap, m:ss. Type 124 for 1:24.${tsec?' Target '+lapFmt(tsec)+' each. Green = on target, amber = up to 5 s slow, red = more than 5 s slow (stop the set).':''}</span>
+      <button type="button" class="pl-mini" data-rest="60">WALK 1:00</button><button type="button" class="pl-mini" data-rest="90">WALK 1:30</button><button type="button" class="pl-mini" data-rest="120">WALK 2:00</button><button type="button" class="pl-mini" data-rest="150">WALK 2:30</button></div></div>`;
+  td.innerHTML=h;row.appendChild(td);tr.parentNode.insertBefore(row,tr.nextSibling);
+  const paint=()=>{
+    const secs=[];
+    $qa('.pl-lap',td).forEach(box=>{
+      const inp=$q('input',box),d=$q('.pl-lapd',box);const v=lapSec(inp.value);
+      box.classList.remove('ok','warn','bad');d.textContent='';
+      if(v==null)return;secs.push(v);
+      if(tsec){const diff=v-tsec;box.classList.add(diff<=0?'ok':diff<=5?'warn':'bad');d.textContent=(diff>0?'+':diff<0?'-':'±')+Math.abs(Math.round(diff))+'s';}
+    });
+    const sum=$q('.pl-lapsum',td);
+    if(!secs.length){sum.textContent='';return;}
+    const avg=secs.reduce((a,b)=>a+b,0)/secs.length;
+    const drop=secs.length>1?secs[secs.length-1]-secs[0]:0;
+    sum.innerHTML=`<span>${secs.length}/${n} laps</span><span>AVG <b>${lapFmt(avg)}</b></span><span>BEST <b>${lapFmt(Math.min(...secs))}</b></span><span>SLOWEST <b>${lapFmt(Math.max(...secs))}</b></span>${secs.length>1?`<span class="${drop>5?'bad':drop>0?'warn':'ok'}">FADE <b>${drop>0?'+':''}${Math.round(drop)}s</b></span>`:''}`;
+  };
+  const store=()=>{
+    const arr=$qa('.pl-lap input',td).map(x=>x.value.trim());
+    D.laps[key]=D.laps[key]||{};
+    if(arr.some(x=>x))D.laps[key][idx]=arr;else delete D.laps[key][idx];
+    save();
+    btn.textContent=D.laps[key][idx]?'LAPS ✓':'LAPS';
+    if(act){
+      const summary=arr.map((x,i)=>x?(i+1)+') '+x:'').filter(Boolean).join(' ');
+      if(!act.value||act.dataset.plusAuto===act.value||act.value===lapsFromAct(act.value,n).map((x,i)=>(i+1)+') '+x).join(' ')){
+        act.value=summary;act.dataset.plusAuto=summary;
+      }
+      act.dispatchEvent(new Event('change',{bubbles:true}));
+    }
+    paint();
+  };
+  td.addEventListener('input',e=>{if(e.target.matches('.pl-lap input'))paint();});
+  td.addEventListener('change',e=>{
+    const inp=e.target.closest('.pl-lap input');if(!inp)return;
+    const v=lapSec(inp.value);if(v!=null&&!/:/.test(inp.value))inp.value=lapFmt(v);
+    store();
+  });
+  // lap stopwatch: tap to start, tap again to log into the next empty lap, then the walk timer starts
+  let t0=0,tick=null;const go=$q('.pl-lapgo',td),clk=$q('.pl-lapclock',td);
+  const stop=()=>{clearInterval(tick);tick=null;t0=0;go.textContent='START LAP';go.classList.remove('on');};
+  go.addEventListener('click',()=>{
+    if(!t0){t0=Date.now();go.textContent='STOP + LOG';go.classList.add('on');tick=setInterval(()=>{clk.textContent=lapFmt((Date.now()-t0)/1000);},250);return;}
+    const sec=(Date.now()-t0)/1000;stop();clk.textContent=lapFmt(sec);
+    const empty=$qa('.pl-lap input',td).find(x=>!x.value.trim());
+    if(empty){empty.value=lapFmt(sec);store();}
+    if(PL.timers)PL.timers.startCountdown(120,'WALK');
+  });
+  td.addEventListener('click',e=>{const r=e.target.closest('[data-rest]');if(r&&PL.timers)PL.timers.startCountdown(+r.dataset.rest,'WALK');});
+  paint();
+  if(cur.some(x=>x)&&!(D.laps[key]||{})[idx]){D.laps[key]=D.laps[key]||{};D.laps[key][idx]=Array.from({length:n},(_,i)=>cur[i]||'');save();btn.textContent='LAPS ✓';}
 }
 function toggleSets(tr,idx,name,tgt,sg,key,btn){
   const nxt=tr.nextElementSibling;
@@ -8058,6 +8164,31 @@ body.fx-off #daygrid .daycard.on,body.fx-off #blksel button.on,body.fx-off #wkse
   .pl-eqo em{font-size:12px}
   .pl-eqo:active,.pl-eqtog:active{transform:scale(.97)}
   body.fx-off .pl-eqo:active,body.fx-off .pl-eqtog:active{transform:none}
+}
+</style>
+
+<style id="dec30-laps-css">
+/* Dec 30: LAPS panel for run speed rows */
+.pl-lapgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:6px}
+.pl-lap{display:flex;align-items:center;gap:6px;border:1px solid var(--line);padding:4px 6px;background:var(--pitch)}
+.pl-lap span{font:600 11px 'IBM Plex Mono',monospace;color:var(--steel);min-width:22px}
+.pl-lap input{width:64px;min-height:36px;font:600 16px 'IBM Plex Mono',monospace;text-align:center;background:transparent;border:1px solid var(--line);color:var(--bone)}
+.pl-lap .pl-lapd{font:600 11px 'IBM Plex Mono',monospace;font-style:normal;color:var(--steel)}
+.pl-lap.ok{border-color:var(--nvg)}.pl-lap.ok .pl-lapd{color:var(--nvg)}
+.pl-lap.warn{border-color:var(--amber)}.pl-lap.warn .pl-lapd{color:var(--amber)}
+.pl-lap.bad{border-color:var(--alert)}.pl-lap.bad .pl-lapd{color:var(--alert)}
+.pl-lapsum{display:flex;flex-wrap:wrap;gap:6px 14px;margin:8px 0 2px;font-size:12px;color:var(--steel)}
+.pl-lapsum b{color:var(--bone)}
+.pl-lapsum .ok b{color:var(--nvg)}.pl-lapsum .warn b{color:var(--amber)}.pl-lapsum .bad b{color:var(--alert)}
+.pl-lapsw{display:flex;align-items:center;gap:12px;margin:6px 0}
+.pl-lapsw .pl-lapgo.on{border-color:var(--tan);color:var(--tan)}
+.pl-lapclock{font-size:20px;color:var(--bone);min-width:60px}
+@media (max-width:640px){
+  .pl-lapgrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .pl-lap{min-width:0}
+  .pl-lap input{min-height:44px;flex:1 1 0;width:0;min-width:0}
+  .pl-lapsrow td{max-width:100%;overflow:hidden}
+  .pl-lapsw .pl-lapgo{min-height:44px;padding:0 16px}
 }
 </style>
 </body>
